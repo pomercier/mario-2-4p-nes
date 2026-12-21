@@ -1,0 +1,20 @@
+:root{font:17px/1.55 system-ui,sans-serif;color-scheme:dark;color:#f7ead6;background:#191b2a}
+body{margin:0}
+main{width:min(860px,calc(100% - 2rem));margin:4rem auto}
+header{border-top:4px solid #faad58;padding-block:1.5rem}
+.platform{font:700 .82rem monospace;letter-spacing:.15em;color:#faad58}
+h1{font-size:clamp(2.9rem,8vw,5.6rem);line-height:.99;margin:.5em 0 .3em}
+h1 span{color:#faad58}
+h2{margin-top:0}
+section{padding:1.35rem;margin:1.25rem 0;border:1px solid #585466;background:#25263a;border-radius:12px}
+#drop-zone{padding:1.4rem;text-align:center;border:2px dashed #837a88;border-radius:8px}
+#drop-zone.dragging{border-color:#faad58;background:#39314c}
+button,#download{font:inherit;font-weight:750;padding:.7rem 1rem;color:#231727;background:#faad58;border:0;border-radius:6px;cursor:pointer}
+#download:not([hidden]){display:inline-block}
+button:disabled{opacity:.6}
+a{color:#ffbd80}
+#status[data-state=error]{color:#ffa8aa}
+#status[data-state=success]{color:#a8ebaa}
+code{display:block;overflow-wrap:anywhere;padding:.8rem;background:#191b2a}
+.note{color:#d5c4c4}
+:focus-visible{outline:3px solid #8bddfa;outline-offset:4px}

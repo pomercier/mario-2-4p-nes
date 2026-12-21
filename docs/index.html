@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Mario 2 à 4 joueurs · Patcher NES</title>
+<link rel="stylesheet" href="patcher.css">
+<script defer src="vendor/rom-patcher/BinFile.js"></script>
+<script defer src="vendor/rom-patcher/RomPatcher.format.vcdiff.js"></script>
+<script defer src="patcher.js"></script>
+</head>
+<body><main>
+<header><p class="platform">NES / NTSC · FOUR SCORE</p><h1>Mario 2<br><span>à 4 joueurs</span></h1>
+<p>Applique le patch multijoueur à ta copie de Super Mario Bros. 2. La conversion se fait dans ton navigateur.</p>
+<p>Cette version affiche « 🄯 2026 POMERCIER » sous la mention Nintendo à l’écran de titre.</p></header>
+<section aria-labelledby="section-title"><h2 id="section-title">Convertir la ROM</h2>
+<div id="drop-zone">
+<input type="file" id="rom-file" accept=".nes" hidden>
+<button id="choose" type="button" disabled>Choisir ma ROM</button>
+<p>Tu peux aussi déposer un fichier .nes ici.</p>
+</div>
+<p id="status" role="status" aria-live="polite">Ton fichier reste sur ton appareil.</p>
+<a id="download" download="Mario2_4P.nes" hidden>Télécharger Mario2_4P.nes</a>
+</section>
+<section><h2>Version requise</h2><p>Super Mario Bros. 2 (USA) (Rev 1), en-tête NES 2.0, 262 160 octets.</p>
+<p>SHA-256 de la ROM originale</p><code>7aaaf89257b1653b70104c6ac1539eafa87b714d38a2f118eb419bf6f67f1559</code>
+<p><a href="Mario2_4P.xdelta" download>Patch xdelta3</a> · <a href="release-manifest.json">Empreintes de vérification</a></p>
+<p class="note">Version de développement validée sous FCEUX. Des ralentissements restent mesurables chez Wart. Validation sur console physique à venir.</p></section>
+</main></body></html>

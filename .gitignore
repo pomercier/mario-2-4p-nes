@@ -1,0 +1,40 @@
+# ROMs and binaries (never commit Nintendo ROMs or built ROMs)
+*.nes
+*.chr
+*.prg
+*.sav
+*.fc0
+*.fcs
+*.mst
+*.ips
+*.bps
+*.xdelta
+!docs/Mario2_4P.xdelta
+src/upstream/
+
+# Build outputs and artifacts
+roms/
+artifacts/
+build/
+dist/
+*.o
+*.lst
+*.nl
+*.mlb
+*.dbg
+*.sym
+*.bin
+
+# Local compiled tools / emulators
+tools/bin/
+tools/emulators/
+tools/vendor/
+
+# Python / OS / Editor
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+*.log
+*.png
+*.tmp

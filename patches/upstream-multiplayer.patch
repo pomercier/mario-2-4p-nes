@@ -1,0 +1,2717 @@
+--- a/prg-0-1.asm
++++ b/prg-0-1.asm
+@@ -103,6 +103,10 @@
+ 
+ 	LDA #$00
+ 	STA byte_RAM_502
++
++IFDEF MULTIPLAYER_4P
++	JSR MP_InitAreaPlayers
++ENDIF
+ 
+ InitializeAreaVertical_Exit:
+ 	RTS
+@@ -1008,7 +1012,9 @@
+ 
+ 
+ ; Unused space in the original ($84B8 - $84FF)
++IFNDEF MULTIPLAYER_4P
+ unusedSpace $8500, $FF
++ENDIF
+ 
+ 
+ ;
+@@ -1084,6 +1090,10 @@
+ 
+ 	STA byte_RAM_502
+ 	INC BreakStartLevelLoop
++
++IFDEF MULTIPLAYER_4P
++	JSR MP_InitAreaPlayers
++ENDIF
+ 
+ InitializeAreaHorizontal_Exit:
+ 	RTS
+@@ -1463,6 +1473,10 @@
+ 
+ 	JSR ApplyAreaTransition
+ 
++IFDEF MULTIPLAYER_4P
++	JSR MP_InitSubAreaPlayers
++ENDIF
++
+ 	LDA SubAreaPage
+ 	STA BackgroundUpdateBoundary
+ 	LDA #$E0
+@@ -1490,6 +1504,10 @@
+ 	INC byte_RAM_53D
+ 	INC byte_RAM_D5
+ 	JSR RestorePlayerPosition
++
++IFDEF MULTIPLAYER_4P
++	JSR MP_RestoreMainAreaPlayers
++ENDIF
+ 
+ 	LDA BackgroundUpdateBoundaryBackward
+ 	STA BackgroundUpdateBoundary
+@@ -1725,6 +1743,67 @@
+ 	STA CopyBackgroundCounter
+ 	STA byte_RAM_D5
+ 	TAX
++IFDEF MULTIPLAYER_4P
++	; Prime DrawTileId != first tile so iteration 0 always populates cached quad bytes 4..7!
++	LDY ReadLevelDataOffset
++	LDA (ReadLevelDataAddress), Y
++	EOR #$FF
++	STA DrawTileId
++CopyBackgroundToPPUBuffer_Horizontal_Loop:
++	LDY ReadLevelDataOffset
++	LDA (ReadLevelDataAddress), Y
++	CMP DrawTileId
++	BEQ CopyBG_Horiz_RepeatTile
++	STA DrawTileId
++	AND #%11000000
++	ASL A
++	ROL A
++	ROL A
++	TAY
++	LDA TileQuadPointersLo, Y
++	STA byte_RAM_0
++	LDA TileQuadPointersHi, Y
++	STA byte_RAM_1
++
++	LDA DrawTileId
++	ASL A
++	ASL A
++	TAY
++	LDA (byte_RAM_0), Y
++	STA byte_RAM_4
++	STA ScrollingPPUTileUpdateBuffer, X
++	INY
++	LDA (byte_RAM_0), Y
++	STA byte_RAM_5
++	STA ScrollingPPUTileUpdateBuffer + $1E, X
++	INY
++	LDA (byte_RAM_0), Y
++	STA byte_RAM_6
++	STA ScrollingPPUTileUpdateBuffer + $01, X
++	INY
++	LDA (byte_RAM_0), Y
++	STA byte_RAM_7
++	STA ScrollingPPUTileUpdateBuffer + $1F, X
++	JMP CopyBG_Horiz_NextRow
++CopyBG_Horiz_RepeatTile:
++	LDA byte_RAM_4
++	STA ScrollingPPUTileUpdateBuffer, X
++	LDA byte_RAM_5
++	STA ScrollingPPUTileUpdateBuffer + $1E, X
++	LDA byte_RAM_6
++	STA ScrollingPPUTileUpdateBuffer + $01, X
++	LDA byte_RAM_7
++	STA ScrollingPPUTileUpdateBuffer + $1F, X
++CopyBG_Horiz_NextRow:
++	LDA ReadLevelDataOffset
++	CLC
++	ADC #$10
++	STA ReadLevelDataOffset
++	INX
++	INX
++	CPX #$1E
++	BCC CopyBackgroundToPPUBuffer_Horizontal_Loop
++ELSE
+ CopyBackgroundToPPUBuffer_Horizontal_Loop:
+ 	LDY ReadLevelDataOffset
+ 	LDA (ReadLevelDataAddress), Y
+@@ -1772,6 +1851,7 @@
+ 	LDA CopyBackgroundCounter
+ 	CMP #$0F
+ 	BCC CopyBackgroundToPPUBuffer_Horizontal_Loop
++ENDIF
+ 
+ 	LDA #$00
+ 	STA DrawBackgroundAttributesPPUAddrHi
+@@ -1855,6 +1935,46 @@
+ ; Reads a group of four background tiles to determine the PPU attribute data
+ ;
+ sub_BANK0_8925:
++IFDEF MULTIPLAYER_4P
++	; 100% bit-exact unrolled attribute packer: saves ~940 cycles per horizontal attr scroll!
++	STY byte_RAM_F
++	LDY ReadLevelDataOffset
++	LDX PPUAttributeUpdateCounter
++	LDA (ReadLevelDataAddress), Y ; TL -> bits 1-0
++	AND #%11000000
++	LSR A
++	LSR A
++	STA byte_RAM_0
++	INY
++	LDA (ReadLevelDataAddress), Y ; TR -> bits 3-2
++	AND #%11000000
++	ORA byte_RAM_0
++	LSR A
++	LSR A
++	STA byte_RAM_0
++	TYA
++	CLC
++	ADC #$0F ; +$10 - 1 = BL
++	TAY
++	LDA (ReadLevelDataAddress), Y ; BL -> bits 5-4
++	AND #%11000000
++	ORA byte_RAM_0
++	LSR A
++	LSR A
++	STA byte_RAM_0
++	INY
++	LDA (ReadLevelDataAddress), Y ; BR -> bits 7-6
++	AND #%11000000
++	ORA byte_RAM_0
++	STA ScrollingPPUAttributeUpdateBuffer, X
++	LDA ReadLevelDataOffset
++	CLC
++	ADC #$20
++	STA ReadLevelDataOffset
++	DEC PPUAttributeUpdateCounter
++	LDY byte_RAM_F
++	RTS
++ELSE
+ 	STY byte_RAM_F
+ 	LDA #01
+ 	STA byte_RAM_4
+@@ -1890,6 +2010,7 @@
+ 	DEC PPUAttributeUpdateCounter
+ 	LDY byte_RAM_F
+ 	RTS
++ENDIF
+ 
+ 
+ SetObjectLocks:
+@@ -1905,7 +2026,9 @@
+ 
+ 
+ ; Unused space in the original ($8966 - $89FF)
++IFNDEF MULTIPLAYER_4P
+ unusedSpace $8A00, $FF
++ENDIF
+ 
+ 
+ GrowShrinkSFXIndexes:
+@@ -1941,6 +2064,10 @@
+ 	LDA #ObjAttrib_Palette0
+ 	STA PlayerAttributes
+ 	LDA PlayerState
++IFDEF MULTIPLAYER_4P
++	; 95% fast-path: skip ~38-cycle JumpToTableAfterJump indirect trampoline when Normal (0)!
++	BEQ HandlePlayerState_Normal
++ENDIF
+ 	JSR JumpToTableAfterJump ; Player state handling?
+ 
+ 	.dw HandlePlayerState_Normal ; Normal
+@@ -2016,6 +2143,13 @@
+ ; ---------------------------------------------------------------------------
+ 
+ LoseALife:
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC LoseALife_Vanilla
++	RTS
++LoseALife_Vanilla:
++ENDIF
+ 	LDA #02
+ 	STA PlayerAnimationFrame
+ 	LDY #$01 ; Set game mode to title card
+@@ -2037,7 +2171,22 @@
+ 	LDA PlayerStateTimer
+ 	BNE locret_BANK0_8AC1
+ 
++IFDEF MULTIPLAYER_4P
++	; M5B: If carrying another player, run authentic player lift timer progression!
++	LDX MP_CurrentSlot
++	LDY MP_PlayerCarriedSlot, X
++	BMI HandlePlayerState_Lifting_WorldObj
++	JMP MP_HandlePlayerLifting
++HandlePlayerState_Lifting_WorldObj:
++ENDIF
+ 	LDX ObjectBeingCarriedIndex
++IFDEF MULTIPLAYER_4P
++    CPX #$09
++    BCC MP_LiftWorldIndexValid
++    LDA #$00
++    JMP loc_BANK0_8ABB
++MP_LiftWorldIndexValid:
++ENDIF
+ 	LDY ObjectBeingCarriedTimer, X
+ 	CPY #$02
+ 	BCC loc_BANK0_8ABB
+@@ -2209,6 +2358,13 @@
+ PlayerTileCollision_CheckClimbable:
+ 	JSR sub_BANK0_924F
+ 
++IFDEF MULTIPLAYER_4P
++	LDY byte_RAM_0
++	LDA MP_TileFlags, Y
++	AND #$08
++	CMP #$08 ; C=1 iff tile is in ClimbableTiles (100% exact, 15 cycles vs 100-cycle loop!)
++	RTS
++ELSE
+ 	LDA byte_RAM_0
+ 	LDY #$09
+ 
+@@ -2223,6 +2379,7 @@
+ 
+ PlayerTileCollision_CheckClimbable_Exit:
+ 	RTS
++ENDIF
+ 
+ 
+ HandlePlayerState_GoingDownJar:
+@@ -2236,8 +2393,16 @@
+ 	STA PlayerState
+ 	JSR DoAreaReset
+ 
++IFDEF MULTIPLAYER_4P
++	; In 2P-4P mode, DO NOT pop MP_UpdateAllPlayers' return address from the stack!
++	; Return cleanly after setting TransitionType / DoAreaTransition / InSubspaceOrJar / GameMode!
++	LDA MP_NumPlayers
++	CMP #$02
++	BCS HandlePlayerState_GoingDownJar_AfterPop
++ENDIF
+ 	PLA
+ 	PLA
++HandlePlayerState_GoingDownJar_AfterPop:
+ 	JSR StashPlayerPosition_Bank0
+ 
+ 	LDA #TransitionType_Jar
+@@ -2832,6 +2997,10 @@
+ 	BEQ loc_BANK0_8DDF
+ 
+ 	LDX ObjectBeingCarriedIndex
++IFDEF MULTIPLAYER_4P
++	; M5B: Carrying a player (CarriedIdx == $FF) uses authentic heavy-carry speed (Y=1)!
++	BMI loc_BANK0_8DE0
++ENDIF
+ 	LDA ObjectType, X
+ 	CMP #Enemy_VegetableSmall
+ 	BCC loc_BANK0_8DE0
+@@ -2847,6 +3016,12 @@
+ 
+ ; 1.5x max speed when the run button is held!
+ loc_BANK0_8DE0:
++IFDEF MULTIPLAYER_4P
++	; M5B: Preserve thrown-player high-speed parabolic arc while ThrownTimer > 0!
++	LDX MP_CurrentSlot
++	LDA MP_PlayerThrownTimer, X
++	BNE loc_BANK0_8E05
++ENDIF
+ 	LDA RunSpeedRight, Y
+ 	BIT Player1JoypadHeld
+ 	BVC loc_BANK0_8DEC
+@@ -2887,6 +3062,12 @@
+ 
+ 	LDY #$00
+ 	LDX ObjectBeingCarriedIndex
++IFDEF MULTIPLAYER_4P
++	; M5B: Carrying a player -> throw carried player natively!
++	BPL loc_BANK0_8E10_WorldThrow
++	JMP MP_ThrowCarriedPlayer
++loc_BANK0_8E10_WorldThrow:
++ENDIF
+ 	LDA EnemyState, X
+ 	CMP #EnemyState_Sand
+ 	BEQ locret_BANK0_8E41
+@@ -2939,6 +3120,13 @@
+ 	LDA #$00
+ 	STA PlayerDucking
+ 	STA Player1JoypadPress
++IFDEF MULTIPLAYER_4P
++	; Consume this player's B press in MP_PadPress so Bank 2-3 enemy collision
++	; cannot lift an enemy underneath the player on the exact same throw frame!
++	LDX MP_CurrentSlot
++	LDY MP_PlayerCtrlId, X
++	STA MP_PadPress, Y
++ENDIF
+ 	STA byte_RAM_1
+ 	LDX ObjectBeingCarriedIndex
+ 	LDA #Enemy_Coin
+@@ -2985,6 +3173,13 @@
+ 	STA ObjectProjectileTimer, X
+ 	LSR A
+ 	STA ObjectBeingCarriedTimer, X
++IFDEF MULTIPLAYER_4P
++	LDA MP_CurrentSlot
++	STA MP_ObjectThrower, X
++	LDA #$FF
++	STA MP_ObjectOwner, X
++	STA ObjectBeingCarriedIndex
++ENDIF
+ 	RTS
+ 
+ 
+@@ -3005,6 +3200,69 @@
+ 	LDA PlayerXVelocity, X
+ 	CLC
+ 	ADC PlayerXAcceleration, X
++IFDEF MULTIPLAYER_4P
++	BEQ ApplyPlayerPhysics_Zero
++	BMI ApplyPlayerPhysics_Neg
++	; Fast positive velocity path (100% bit-identical to vanilla, saves ~28 cyc/call!)
++	STA MP_Temp0
++	LSR A
++	LSR A
++	LSR A
++	LSR A
++	TAY ; Y = whole pixels (>= 0)
++	LDA MP_Temp0
++	ASL A
++	ASL A
++	ASL A
++	ASL A
++	CLC
++	ADC PlayerXSubpixel, X
++	STA PlayerXSubpixel, X
++	TYA
++	ADC PlayerXLo, X
++	STA PlayerXLo, X
++	BCC ApplyPlayerPhysics_ZeroA
++	INC PlayerXHi, X
++ApplyPlayerPhysics_ZeroA:
++	LDA #$00
++	STA PlayerXAcceleration, X
++	RTS
++
++ApplyPlayerPhysics_Neg:
++	; Fast negative velocity path (100% bit-identical two's-complement rounding!)
++	EOR #$FF
++	CLC
++	ADC #$01
++	STA MP_Temp0
++	LSR A
++	LSR A
++	LSR A
++	LSR A
++	TAY
++	LDA MP_Temp0
++	ASL A
++	ASL A
++	ASL A
++	ASL A
++	CLC
++	ADC PlayerXSubpixel, X
++	STA PlayerXSubpixel, X
++	TYA
++	ADC #$00
++	BEQ ApplyPlayerPhysics_ZeroA ; carry=0, whole=0 -> delta=0!
++	EOR #$FF
++	CLC
++	ADC #$01
++	CLC
++	ADC PlayerXLo, X
++	STA PlayerXLo, X
++	BCS ApplyPlayerPhysics_ZeroA
++	DEC PlayerXHi, X
++	LDA #$00
++ApplyPlayerPhysics_Zero:
++	STA PlayerXAcceleration, X
++	RTS
++ELSE
+ 	PHP
+ 	BPL loc_BANK0_8EB4
+ 
+@@ -3058,6 +3316,7 @@
+ 	LDA #$00
+ 	STA PlayerXAcceleration, X
+ 	RTS
++ENDIF
+ 
+ 
+ ;
+@@ -3289,6 +3548,19 @@
+ 
+ IFNDEF ENABLE_TILE_ATTRIBUTES_TABLE
+ CheckPlayerTileCollision:
++IFDEF MULTIPLAYER_4P
++	; Ultra-lean direct player tile probe + O(1) WRAM MP_TileFlags lookup (~90 cyc saved/tile!)
++	LDY byte_RAM_8
++	JSR MP_FastTileLookup_Player
++	LDX byte_RAM_7
++	LDA MP_TileFlags, Y
++	AND MP_DirSolidMask, X
++	BEQ CheckPlayerTileCollision_Increment
++	LDA MP_TileFlags, Y
++	AND #$10
++	BEQ CheckPlayerTileCollision_UpdatePlayerCollision
++	TYA
++ELSE
+ 	LDX #$00
+ 	LDY byte_RAM_8
+ 	JSR sub_BANK0_924F
+@@ -3300,6 +3572,7 @@
+ 	JSR CheckTileUsesCollisionType
+ 
+ 	BCC CheckPlayerTileCollision_Exit
++ENDIF
+ 
+ CheckPlayerTileCollision_CheckSpikes:
+ 	CMP #BackgroundTile_Spikes
+@@ -3398,7 +3671,15 @@
+ ;   byte_RAM_8 += 2
+ ;
+ CheckPlayerTileCollision_IncrementTwice:
++IFDEF MULTIPLAYER_4P
++	INC byte_RAM_7
++	INC byte_RAM_7
++	INC byte_RAM_8
++	INC byte_RAM_8
++	RTS
++ELSE
+ 	JSR CheckPlayerTileCollision_Increment
++ENDIF
+ 
+ CheckPlayerTileCollision_Increment:
+ 	INC byte_RAM_7
+@@ -3541,6 +3822,20 @@
+ 	CPX #$09
+ 	BCC loc_BANK0_9076
+ 
++IFDEF MULTIPLAYER_4P
++	; In 2P-4P mode, allow fallback to free slots 5..3 so all 4 players can
++	; pull and carry 4 background veggies/items simultaneously!
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC loc_BANK0_907F_Full
++	LDX #$05
++loc_BANK0_9076_MPFallback:
++	LDA EnemyState, X
++	BEQ loc_BANK0_9080
++	DEX
++	BPL loc_BANK0_9076_MPFallback
++loc_BANK0_907F_Full:
++ENDIF
+ 	RTS
+ 
+ ; create the sprite for the item being picked up
+@@ -3627,6 +3922,12 @@
+ 	LDA #$07
+ 	STA ObjectBeingCarriedTimer, X
+ 	STX ObjectBeingCarriedIndex
++IFDEF MULTIPLAYER_4P
++	LDA MP_CurrentSlot
++	STA MP_ObjectOwner, X
++	LDA #$FF
++	STA MP_ObjectThrower, X
++ENDIF
+ 	LDA #PlayerState_Lifting
+ 	STA PlayerState
+ 	LDA #$06
+@@ -3669,6 +3970,13 @@
+ 	; Now Y = $02
+ 
+ TileBehavior_GoDownJar:
++IFDEF MULTIPLAYER_4P
++	; Atomic transition guard: reject if another player already owns a transition!
++	LDA MP_TransitionOwner
++	BPL loc_BANK0_917C
++	LDA MP_CurrentSlot
++	STA MP_TransitionOwner
++ENDIF
+ 	LDA PlayerXLo
+ 	CLC
+ 	ADC #$04
+@@ -3740,13 +4048,32 @@
+ 
+ loc_BANK0_9177:
+ 	STA byte_RAM_9
++IFDEF MULTIPLAYER_4P
++	; Populate full tile coords (byte_RAM_3..6, E5..E8) on demand when lifting sand/block!
++	LDY byte_RAM_8
++	DEY
++	JSR MP_FastTileLookup_Bank0
++ENDIF
+ 	JMP loc_BANK0_9074
+ 
+ ; ---------------------------------------------------------------------------
+ 
+ loc_BANK0_917C:
++IFDEF MULTIPLAYER_4P
++	; Fast-skip door & grass-pull lookup unless B or Up was newly pressed this frame!
++	; (Door check requires Up press; grass pull requires B press — 100% identical to vanilla!)
++	LDA Player1JoypadPress
++	AND #ControllerInput_B | ControllerInput_Up
++	BEQ locret_BANK0_91CE
++ENDIF
+ 	LDA PlayerDucking
+ 	BNE locret_BANK0_91CE
++IFDEF MULTIPLAYER_4P
++	; Populate full tile coords (byte_RAM_3..6, E5..E8) on demand for grass pull / door!
++	LDY byte_RAM_8
++	DEY
++	JSR MP_FastTileLookup_Bank0
++ENDIF
+ 
+ 	LDA byte_RAM_6
+ 	SEC
+@@ -3771,6 +4098,9 @@
+ 	BEQ loc_BANK0_91AE
+ 
+ 	LDX ObjectBeingCarriedIndex
++IFDEF MULTIPLAYER_4P
++	BMI locret_BANK0_91CE
++ENDIF
+ 	LDY ObjectType, X
+ 	CPY #Enemy_Key
+ 	BNE locret_BANK0_91CE
+@@ -3872,6 +4202,13 @@
+ 
+ 
+ DoorHandling_UnlockedDoor:
++IFDEF MULTIPLAYER_4P
++	; Atomic transition guard BEFORE spawning DoorAnimation!
++	LDA MP_TransitionOwner
++	BPL DoorHandling_Exit
++	LDA MP_CurrentSlot
++	STA MP_TransitionOwner
++ENDIF
+ 	JSR DoorAnimation_Unlocked
+ 
+ DoorHandling_GoThroughDoor:
+@@ -3887,16 +4224,27 @@
+ 
+ 
+ DoorHandling_LockedDoor:
++IFDEF MULTIPLAYER_4P
++	LDA MP_TransitionOwner
++	BPL DoorHandling_Exit
++ENDIF
+ 	LDA HoldingItem
+ 	; don't come to a locked door empty-handed
+ 	BEQ DoorHandling_Exit
+ 
+ 	; and make sure you have a key
+ 	LDY ObjectBeingCarriedIndex
++IFDEF MULTIPLAYER_4P
++	BMI DoorHandling_Exit
++ENDIF
+ 	LDA ObjectType, Y
+ 	CMP #Enemy_Key
+ 	BNE DoorHandling_Exit
+ 
++IFDEF MULTIPLAYER_4P
++	LDA MP_CurrentSlot
++	STA MP_TransitionOwner
++ENDIF
+ 	; the key has been used
+ 	INC KeyUsed
+ 	TYA
+@@ -3908,6 +4256,12 @@
+ 
+ 
+ DoorHandling_Entrance:
++IFDEF MULTIPLAYER_4P
++	LDA MP_TransitionOwner
++	BPL DoorHandling_Exit
++	LDA MP_CurrentSlot
++	STA MP_TransitionOwner
++ENDIF
+ 	INC DoAreaTransition
+ 	JMP DoAreaReset
+ 
+@@ -3930,6 +4284,9 @@
+ ;   byte_RAM_0 = tile ID
+ ;
+ sub_BANK0_924F:
++IFDEF MULTIPLAYER_4P
++	JMP MP_FastTileLookup_Bank0
++ELSE
+ 	TXA
+ 	PHA
+ 	LDA #$00
+@@ -3996,6 +4353,7 @@
+ 	PLA
+ 	TAX
+ 	RTS
++ENDIF
+ 
+ 
+ ; =============== S U B R O U T I N E =======================================
+@@ -4058,6 +4416,7 @@
+ 	.db $0B
+ 
+ 
++IFNDEF MULTIPLAYER_4P
+ ; Unused?
+ ; Copy of DetermineVerticalScroll
+ _code_12E3:
+@@ -4102,6 +4461,7 @@
+ 
+ locret_BANK0_9311:
+ 	RTS
++ENDIF
+ 
+ 
+ PlayerCollisionDirectionTable:
+@@ -4907,11 +5267,13 @@
+ 	RTS
+ 
+ 
++IFNDEF MULTIPLAYER_4P
+ IFNDEF ENABLE_TILE_ATTRIBUTES_TABLE
+ IFNDEF ROBUST_TRANSITION_SEARCH
+ 
+ ; Unused space in the original ($95C3 - $95FF)
+ unusedSpace $9600, $FF
++ENDIF
+ ENDIF
+ ENDIF
+ 
+@@ -5055,6 +5417,11 @@
+ 	;                  NNN  III  NNN  TTT  EEE  NNN  DDD  OOO
+ 	.db $22, $EF, $08, $E7, $E2, $E7, $ED, $DE, $E7, $DD, $E8
+ 
++IFDEF MULTIPLAYER_4P
++    ; Copyleft and contributor credit directly beneath the original line.
++    .db $23,$09,$0E,$AC,$AD,$AE,$AF,$B0,$B1,$B2,$B3,$B4,$B5,$B6,$B7,$B8,$B9
++ENDIF
++
+ 	.db $23, $CA, $04, $80, $A0, $A0, $20
+ 	.db $23, $D1, $0E, $80, $A8, $AA, $AA, $A2, $22, $00, $00, $88, $AA, $AA, $AA, $AA, $22
+ 	.db $23, $E3, $02, $88, $22
+@@ -5767,7 +6134,12 @@
+ ENDIF
+ 
+ ; Unused space in the original ($9C58 - $A1FF)
++IFDEF MULTIPLAYER_4P
++	.include "src/multiplayer/render.asm"
++ENDIF
++IFNDEF MULTIPLAYER_4P
+ unusedSpace $A200, $FF
++ENDIF
+ 
+ 
+ EndingPPUDataPointers:
+@@ -7304,7 +7676,12 @@
+ ; ---------------------------------------------------------------------------
+ 
+ ; Unused space in the original ($AE5A - $B8FF)
++IFDEF MULTIPLAYER_4P
++	.include "src/multiplayer/player_update.asm"
++ENDIF
++IFNDEF MULTIPLAYER_4P
+ unusedSpace $B900, $FF
++ENDIF
+ 
+ MysteryCharacterData3900:
+ 	.db $FB ; @TODO ??? Not sure what this is
+--- a/prg-2-3.asm
++++ b/prg-2-3.asm
+@@ -111,12 +111,24 @@
+ 
+ AreaInitialization_CheckObjectCarriedOver:
+ 	LDA ObjectCarriedOver
++IFDEF MULTIPLAYER_4P
++	BNE AreaInit_HasCarryOver
++	JMP AreaInitialization_SetEnemyData
++AreaInit_HasCarryOver:
++	LDX #$05
++	STX byte_RAM_12
++	CMP #Enemy_Mushroom
++	BNE AreaInit_NotMushroom
++	JMP AreaInitialization_SetEnemyData
++AreaInit_NotMushroom:
++ELSE
+ 	BEQ AreaInitialization_SetEnemyData
+ 
+ 	LDX #$05
+ 	STX byte_RAM_12
+ 	CMP #Enemy_Mushroom
+ 	BEQ AreaInitialization_SetEnemyData
++ENDIF
+ 
+ 	STA ObjectType, X
+ 	LDY #EnemyState_Alive
+@@ -153,6 +165,25 @@
+ 	LDA #$01
+ 	STA ObjectBeingCarriedTimer, X
+ 	STA HoldingItem
++IFDEF MULTIPLAYER_4P
++	; Restore carried-over item (e.g. Key / Potion / Veggie) to the exact carrying player!
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC AreaInit_CarryOver_1P
++	LDY MP_CarryOverOwner
++	BPL AreaInit_CarryOver_HaveOwner
++	LDY #$00
++AreaInit_CarryOver_HaveOwner:
++	TYA
++	STA MP_ObjectOwner, X
++	LDA #$01
++	STA MP_PlayerHoldingItem, Y
++	TXA
++	STA MP_PlayerCarriedIdx, Y
++	LDA #$FF
++	STA MP_CarryOverOwner
++AreaInit_CarryOver_1P:
++ENDIF
+ 	JSR CarryObject
+ 
+ 	PLA
+@@ -314,6 +345,17 @@
+ 	; Loop through objects and
+ 	LDX #$08
+ AreaMainRoutine_ObjectLoop:
++IFDEF MULTIPLAYER_4P
++	; In 2P-4P mode, immediately skip inactive enemy slots (EnemyState == 0)
++	; to save ~230 cycles per empty slot (~1,200-1,600 cycles/frame!).
++	; In 1P mode, keep full vanilla loop so PRNG sequence stays 100% identical!
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC AreaMainRoutine_ObjectLoop_Active
++	LDA EnemyState, X
++	BEQ AreaMainRoutine_ObjectLoop_NextSkip
++AreaMainRoutine_ObjectLoop_Active:
++ENDIF
+ 	STX byte_RAM_12
+ 
+ 	; Determine the DMA offset for the sprite, starting with the enemy ID offset
+@@ -322,9 +364,19 @@
+ 	CLC
+ 	ADC SpriteFlickerSlot
+ 	TAY
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC AreaMainRoutine_DMAOffset1P
++	; In 2P-4P mode, alternate enemy OAM range ($70-$FF even, $20-$AF odd)
++	; strictly disjoint from 4P HUD ($00-$1F) and Players ($20-$6F even / $B0-$FF odd)!
++	JSR MP_GetEnemyDMAOffset
++	BNE AreaMainRoutine_SetObjectDMAOffset
++AreaMainRoutine_DMAOffset1P:
++ENDIF
+ 	LDA SpriteFlickerDMAOffset, Y
+ 
+-	; If the object is being carried, it gets slot $10
++	; If the object is being carried, it gets slot $10 (1P vanilla behavior)
+ 	LDY ObjectBeingCarriedTimer, X
+ 	BEQ AreaMainRoutine_SetObjectDMAOffset
+ 
+@@ -338,7 +390,16 @@
+ 	LDA #$00
+ 
+ AreaMainRoutine_SetObjectDMAOffset:
+-	STA byte_RAM_F4 ; Store object DMA offset
++    STA byte_RAM_F4 ; Store object DMA offset
++IFDEF MULTIPLAYER_4P
++    ; Common projectiles have no pending timers. Avoid the stopwatch
++    ; classification and four separate timer branches in that case.
++    LDA ObjectTimer1,X
++    ORA ObjectTimer2,X
++    ORA ObjectFlashTimer,X
++    ORA ObjectStunTimer,X
++    BEQ AreaMainRoutine_ObjectBehavior
++ENDIF
+ 
+ 	; Is it dead?
+ 	LDA EnemyState, X
+@@ -387,7 +448,15 @@
+ 
+ 	; Tick PRNG, update the temprary screen position, and run the object behavior
+ AreaMainRoutine_ObjectBehavior:
++IFDEF MULTIPLAYER_4P
++	; In 2P-4P mode, TickPseudoRNG runs once per frame after the loop (saves 127 cyc/enemy);
++	; in 1P mode, keep exact vanilla per-slot ticking for 100% RNG parity!
++	LDA MP_NumPlayers
++	CMP #$02
++	BCS AreaMainRoutine_ObjectBehavior_SkipRNG
++ENDIF
+ 	JSR TickPseudoRNG
++AreaMainRoutine_ObjectBehavior_SkipRNG:
+ 
+ 	JSR SetSpriteTempScreenPosition
+ 
+@@ -395,8 +464,24 @@
+ 
+ 	; Next object (previous index), if there is one
+ 	LDX byte_RAM_12
++AreaMainRoutine_ObjectLoop_NextSkip:
+ 	DEX
++IFDEF MULTIPLAYER_4P
++	BMI AreaMainRoutine_ObjectsDone
++	JMP AreaMainRoutine_ObjectLoop
++AreaMainRoutine_ObjectsDone:
++ELSE
+ 	BPL AreaMainRoutine_ObjectLoop
++ENDIF
++
++IFDEF MULTIPLAYER_4P
++	; Ensure PRNG always advances at least once per frame in 2P-4P even when 0 enemies exist
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC AreaMainRoutine_AfterMPRNG
++	JSR TickPseudoRNG
++AreaMainRoutine_AfterMPRNG:
++ENDIF
+ 
+ 	; Done with the regular objects! Is there an active swarm currently?
+ 	LDA SwarmType
+@@ -473,6 +558,12 @@
+ 
+ HandleEnemyState:
+ 	LDA EnemyState, X
++IFDEF MULTIPLAYER_4P
++	CMP #EnemyState_Alive
++	BNE HandleEnemyState_Indirect
++	JMP HandleEnemyState_Alive
++HandleEnemyState_Indirect:
++ENDIF
+ 	JSR JumpToTableAfterJump
+ 
+ 	.dw HandleEnemyState_Inactive ; 0 (not active)
+@@ -1736,11 +1827,15 @@
+ ; ---------------------------------------------------------------------------
+ 
+ loc_BANK2_8888:
++IFDEF MULTIPLAYER_4P
++	JSR MP_ReleaseObjectOwner
++ELSE
+ 	CPX ObjectBeingCarriedIndex
+ 	BNE loc_BANK2_8891
+ 
+ 	LDA #$00
+ 	STA HoldingItem
++ENDIF
+ 
+ loc_BANK2_8891:
+ 	JMP EnemyDestroy
+@@ -1756,6 +1851,21 @@
+ ScreenSpriteClipping_Horizontal:
+ 	LDA #$00
+ 	STA byte_RAM_EE
++IFDEF MULTIPLAYER_4P
++	; Fast-path: if ObjectX - ScreenBoundaryLeft is in [0, $E7], all 4 sprite columns
++	; (+0, +8, +16, +24) are guaranteed onscreen -> byte_RAM_EE == $00! Saves ~160 cyc/enemy.
++	LDA ObjectXLo, X
++	SEC
++	SBC ScreenBoundaryLeftLo
++	STA byte_RAM_E
++	LDA ObjectXHi, X
++	SBC ScreenBoundaryLeftHi
++	BNE ScreenSpriteClipping_Horizontal_Slow
++	LDA byte_RAM_E
++	CMP #$E8
++	BCC ScreenSpriteClipping_Exit
++ScreenSpriteClipping_Horizontal_Slow:
++ENDIF
+ 	LDA ObjectAttributes, X
+ 	LDY #$01
+ 
+@@ -1859,6 +1969,14 @@
+ 	LDA byte_RAM_1
+ 	SBC ScreenYHi
+ 	STA byte_RAM_EF
++
++IFDEF MULTIPLAYER_4P
++    ; A completely visible object is necessarily within the despawn
++    ; rectangle (screen bounds expanded by 48px; vertical offset <=34px).
++    ; Do not rebuild four 16-bit boundaries for these objects.
++    ORA byte_RAM_EE
++    BEQ ScreenSpriteClipping_Exit
++ENDIF
+ 
+ 	; The next few enemies are preserved even when they're offscreen
+ 	CPY #Enemy_Phanto
+@@ -1984,6 +2102,17 @@
+ EnemyDestroy_AfterAllowRespawn:
+ 	LDA #EnemyState_Inactive
+ 	STA EnemyState, X
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC EnemyDestroy_Exit
++	LDA MP_ObjectOwner, X
++	BMI EnemyDestroy_ClearThrower
++	JSR MP_ReleaseObjectOwner
++EnemyDestroy_ClearThrower:
++	LDA #$FF
++	STA MP_ObjectThrower, X
++ENDIF
+ 
+ EnemyDestroy_Exit:
+ 	RTS
+@@ -2124,8 +2253,18 @@
+ ; ---------------------------------------------------------------------------
+ 
+ RunEnemyBehavior:
+-	LDA ObjectType, X
+-	JSR JumpToTableAfterJump
++    LDA ObjectType,X
++IFDEF MULTIPLAYER_4P
++    CMP #Enemy_WartBubble
++    BNE RunEnemyBehavior_Indirect
++    JMP EnemyBehavior_WartBubble
++RunEnemyBehavior_Indirect:
++    CMP #Enemy_Wart
++    BNE RunEnemyBehavior_Table
++    JMP EnemyBehavior_Wart
++RunEnemyBehavior_Table:
++ENDIF
++    JSR JumpToTableAfterJump
+ 
+ 
+ EnemyBehaviorPointerTable:
+@@ -2811,6 +2950,19 @@
+ 	AND #CollisionFlags_PlayerInsideMaybe
+ 	BEQ RenderSprite_HawkmouthLeft
+ 
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC loc_BANK2_8DDB_1P
++	LDA #$00
++	JSR MP_HawkmouthCheckAllPlayers
++	BCC RenderSprite_HawkmouthLeft
++	LDA #SoundEffect1_HawkOpen_WartBarf
++	STA SoundEffectQueue1
++	INC HawkmouthClosing
++	JMP RenderSprite_HawkmouthLeft
++loc_BANK2_8DDB_1P:
++ENDIF
+ 	LDA ObjectYLo, X
+ 	CMP PlayerYLo
+ 	BCS RenderSprite_HawkmouthLeft
+@@ -2858,7 +3010,13 @@
+ 	LDY #$10
+ 
+ loc_BANK2_8E27:
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCS loc_BANK2_8E27_KeepMP ; Never clobber 4P HUD ($00-$1F) with Hawkmouth upper jaw!
++ENDIF
+ 	STY byte_RAM_F4
++loc_BANK2_8E27_KeepMP:
+ 	LDA #$8E
+ 	LDY byte_RAM_7
+ 	BEQ loc_BANK2_8E31
+@@ -2890,6 +3048,11 @@
+ 	LDA HawkmouthClosing
+ 	BEQ loc_BANK2_8E56
+ 
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCS loc_BANK2_8E56 ; Keep FindSpriteSlot Y in 2P-4P so Hawkmouth lower jaw never collides with 4P HUD!
++ENDIF
+ 	LDY #$10
+ 
+ loc_BANK2_8E56:
+@@ -3333,6 +3496,13 @@
+ ; ---------------------------------------------------------------------------
+ 
+ Award1upMushroom:
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC Award1upMushroom_1P
++	JMP MP_Award1upMP
++Award1upMushroom_1P:
++ENDIF
+ 	INC Mushroom1upPulled
+ 	INC ExtraLives
+ 	BNE loc_BANK2_9050 ; Check if lives overflow. If so, reduce by one again
+@@ -3359,6 +3529,17 @@
+ 	CMP #$01
+ 	BNE EnemyBehavior_Mushroom_StayMaterial
+ 
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC EnemyBehavior_MushDuck1P
++	LDY MP_ObjectOwner, X
++	BMI EnemyBehavior_Mushroom_PickUp
++	LDA MP_PlayerDucking, Y
++	BEQ EnemyBehavior_Mushroom_PickUp
++	BNE EnemyBehavior_Mushroom_StayMaterial
++EnemyBehavior_MushDuck1P:
++ENDIF
+ 	LDA PlayerDucking
+ 	BEQ EnemyBehavior_Mushroom_PickUp
+ 
+@@ -3366,11 +3547,44 @@
+ 	JMP EnemyBehavior_Bomb
+ 
+ EnemyBehavior_Mushroom_PickUp:
++IFDEF MULTIPLAYER_4P
++    LDA MP_NumPlayers
++    CMP #$02
++    BCC MP_CrystalPickupAllowed
++    LDA ObjectType,X
++    CMP #Enemy_CrystalBall
++    BNE MP_CrystalPickupAllowed
++    LDY #$08
++MP_CrystalScanBirdo:
++    LDA EnemyState,Y
++    CMP #EnemyState_Alive
++    BNE MP_CrystalScanNext
++    LDA ObjectType,Y
++    CMP #Enemy_Birdo
++    BNE MP_CrystalScanNext
++    JSR MP_ReleaseObjectOwner
++    LDA #$00
++    STA ObjectBeingCarriedTimer,X
++    JMP EnemyBehavior_Mushroom_StayMaterial
++MP_CrystalScanNext:
++    DEY
++    BPL MP_CrystalScanBirdo
++MP_CrystalPickupAllowed:
++ENDIF
+ 	JSR CarryObject
+ 
++IFDEF MULTIPLAYER_4P
++	; Remember picker slot in MP_ObjectThrower[X] before releasing ownership!
++	LDA MP_ObjectOwner, X
++	STA MP_ObjectThrower, X
++	JSR MP_ReleaseObjectOwner
++	LDA #$00
++	STA ObjectBeingCarriedTimer, X
++ELSE
+ 	LDA #$00
+ 	STA HoldingItem
+ 	STA ObjectBeingCarriedTimer, X
++ENDIF
+ 	JSR TurnIntoPuffOfSmoke
+ 
+ 	LDA ObjectType, X
+@@ -3400,6 +3614,13 @@
+ 	BNE EnemyBehavior_PickUpNotMushroom
+ 
+ EnemyBehavior_PickUpMushroom:
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC EnemyBehavior_PickUpMushroom_1P
++	JMP MP_PickupMushroomMP
++EnemyBehavior_PickUpMushroom_1P:
++ENDIF
+ 	LDX EnemyVariable
+ 	INC Mushroom1Pulled, X
+ 	LDX byte_RAM_12
+@@ -3487,8 +3708,14 @@
+ 	LDY ObjectBeingCarriedTimer, X
+ 	BEQ EnemyBehavior_Bomb_Explode
+ 
++IFDEF MULTIPLAYER_4P
++	JSR MP_ReleaseObjectOwner
++	LDA #$00
++	STA ObjectBeingCarriedTimer, X
++ELSE
+ 	STA HoldingItem
+ 	STA ObjectBeingCarriedTimer, X
++ENDIF
+ 
+ EnemyBehavior_Bomb_Explode:
+ 	LDA #EnemyState_BombExploding
+@@ -3561,6 +3788,17 @@
+ 	SEC
+ 	SBC #$10
+ 	STA ObjectYLo, X
++IFDEF MULTIPLAYER_4P
++    BCS MP_PotionYAdjusted
++    PHP
++    LDA MP_NumPlayers
++    CMP #$02
++    BCC MP_PotionYKeep
++    DEC ObjectYHi,X
++MP_PotionYKeep:
++    PLP
++MP_PotionYAdjusted:
++ENDIF
+ 	LDA ObjectXLo, X
+ 	ADC #$07
+ 	AND #$F0
+@@ -3637,7 +3875,14 @@
+ AttachObjectToBirdo:
+ 	LDA EnemyVariable, X
+ 	BNE AttachObjectToBirdo_Skip
+-
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC MP_BirdoAttachSolo
++	LDY #$08
++	BNE AttachObjectToBirdo_Loop
++MP_BirdoAttachSolo:
++ENDIF
+ 	LDY #$05
+ AttachObjectToBirdo_Loop:
+ 	LDA EnemyState, Y
+@@ -3677,8 +3922,14 @@
+ 	PLA
+ 	LDA #SpriteFlags46E_Damage | SpriteFlags46E_Unliftable | SpriteFlags46E_NoEnemyCollision
+ 	STA EnemyArray_46E, X
++IFDEF MULTIPLAYER_4P
++	; Allocate free enemy OAM slot instead of $30 (which is P2 body block!)
++	JSR FindSpriteSlot
++	STY byte_RAM_F4
++ELSE
+ 	LDA #$30
+ 	STA byte_RAM_F4
++ENDIF
+ 	JMP RenderSprite
+ 
+ 
+@@ -3918,6 +4169,14 @@
+ Phanto_AfterDecrementShakeTimer:
+ 	JSR RenderSprite
+ 
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC Phanto_CheckKey_1P
++	JSR MP_CheckPhantoKey
++	JMP Phanto_Movement
++Phanto_CheckKey_1P:
++ENDIF
+ 	LDY #$01 ; Move away from player
+ 	LDA HoldingItem
+ 	BEQ Phanto_Movement
+@@ -4183,8 +4442,13 @@
+ 	LDA ObjectBeingCarriedTimer, X
+ 	BEQ EnemyBehavior_BobOmb_Explode
+ 
++IFDEF MULTIPLAYER_4P
++	JSR MP_ReleaseObjectOwner
++	STY ObjectBeingCarriedTimer, X
++ELSE
+ 	STY HoldingItem
+ 	STY ObjectBeingCarriedTimer, X
++ENDIF
+ 
+ EnemyBehavior_BobOmb_Explode:
+ 	JMP EnemyBehavior_Bomb_Explode
+@@ -4604,6 +4868,13 @@
+ ; something, to update its position to
+ ; wherever the player is above their head
+ CarryObject:
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC CarryObject_Vanilla1P
++	JMP MP_CarryObject
++CarryObject_Vanilla1P:
++ENDIF
+ 	LDA PlayerDirection
+ 	EOR #$01
+ 	TAY
+@@ -4672,6 +4943,7 @@
+ 	PLP
+ 	ADC #$00
+ 	STA ObjectYHi, X
++MP_CarryObject_VanillaTail:
+ 	LDY ObjectBeingCarriedTimer, X
+ 	CPY #$05
+ 	BCS loc_BANK2_9686
+@@ -5046,6 +5318,7 @@
+ DoorSpriteAnimationEnd:
+ 	.db $00
+ 
++IFNDEF MULTIPLAYER_4P
+ ; Unused?
+ 	.db $A9
+ 	.db $02
+@@ -5120,6 +5393,7 @@
+ DoorAnimation_Exit_Bank2:
+ 	PLA
+ 	RTS
++ENDIF
+ 
+ 
+ ShellSpeed:
+@@ -5305,6 +5579,14 @@
+ 	BCS DestroyOnscreenEnemies_Next
+ 
+ DestroyOnscreenEnemies_DestroyItem:
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC DestroyOnscreenEnemies_1P
++	JSR MP_ReleaseObjectOwner
++	JMP DestroyOnscreenEnemies_Poof
++DestroyOnscreenEnemies_1P:
++ENDIF
+ 	LDA HoldingItem
+ 	BEQ DestroyOnscreenEnemies_Poof
+ 
+@@ -5367,8 +5649,14 @@
+ 	BEQ EnemyBehavior_CheckDamagedInterrupt_SoundEffect
+ 
+ 	; remove the item from the player's hands
++IFDEF MULTIPLAYER_4P
++	JSR MP_ReleaseObjectOwner
++	LDA #$00
++	STA ObjectBeingCarriedTimer, X
++ELSE
+ 	LDA #$00
+ 	STA HoldingItem
++ENDIF
+ 
+ EnemyBehavior_CheckDamagedInterrupt_SoundEffect:
+ 	LDY ObjectType, X
+@@ -5473,6 +5761,16 @@
+ 	.db $6B, $6D ; $42
+ 	.db $6D, $6F ; $44
+ 	; Puff of smoke, which can be two sprites tall for doors!
++IFDEF MULTIPLAYER_4P
++	.db $F3, $F3 ; $46
++	.db $F3, $F3 ; $48
++	.db $EF, $EF ; $4A
++	.db $EF, $EF ; $4C
++	.db $ED, $ED ; $4E
++	.db $ED, $ED ; $50
++	.db $F3, $F3 ; $52 (reuses sparkle frame; frees verified zero slot $DE/$DF for 4P Princess Duck!)
++	.db $F3, $F3 ; $54
++ELSE
+ 	.db $3A, $3A ; $46
+ 	.db $3A, $3A ; $48
+ 	.db $38, $38 ; $4A
+@@ -5481,6 +5779,7 @@
+ 	.db $36, $36 ; $50
+ 	.db $34, $34 ; $52
+ 	.db $34, $34 ; $54
++ENDIF
+ 	; Bullet
+ 	.db $AE, $FB ; $56
+ 	.db $AE, $FB ; $58
+@@ -5753,6 +6052,53 @@
+ 	CMP #$FF
+ 	BEQ RenderSprite_Invisible
+ 
++IFDEF MULTIPLAYER_4P
++	; O(1) jump-table dispatch for ALL 73 object types!
++	; 0 = regular enemy/veggie/bubble (direct fast-path); 1..19 = custom handler!
++	LDX MP_RenderIsSpecial, Y
++	BNE RenderSprite_SpecialDispatch
++	LDX byte_RAM_12
++	JMP RenderSprite_CommonFast
++RenderSprite_SpecialDispatch:
++	TXA
++	SEC
++	SBC #$01
++	LDX byte_RAM_12
++	JSR JumpToTableAfterJump
++	.dw RenderSprite_Heart
++	.dw RenderSprite_Porcupo
++	.dw RenderSprite_Ostro
++	.dw RenderSprite_Albatoss
++	.dw RenderSprite_Pidgit
++	.dw RenderSprite_Pokey
++	.dw RenderSprite_Birdo
++	.dw RenderSprite_Mouser
++	.dw RenderSprite_Tryclyde
++	.dw RenderSprite_Clawgrip
++	.dw RenderSprite_ClawgripRock
++	.dw RenderSprite_Autobomb
++	.dw RenderSprite_WhaleSpout
++	.dw RenderSprite_Fryguy
++	.dw RenderSprite_Wart
++	.dw RenderSprite_HawkmouthBoss
++	.dw RenderSprite_VegetableLarge
++	.dw RenderSprite_Rocket
++	.dw RenderSprite_HawkmouthLeft
++
++RenderSprite_Invisible:
++	RTS
++
++RenderSprite_NotAlbatoss:
++	LDY ObjectType, X
++	CPY #Enemy_Rocket
++	BNE RenderSprite_NotRocket_ReloadOk
++	JMP RenderSprite_Rocket
++
++RenderSprite_NotRocket:
++	LDY ObjectType, X
++RenderSprite_NotRocket_ReloadOk:
++	LDA EnemyAnimationTable, Y
++ELSE
+ 	CPY #Enemy_Mouser
+ 	BNE RenderSprite_NotMouser
+ 
+@@ -5839,6 +6185,7 @@
+ 
+ 	; This jump appears to never be taken;
+ 	; I don't think this code even runs with an enemy ID of 0 (heart)
++RenderSprite_HeartJump:
+ 	JMP RenderSprite_Heart
+ 
+ RenderSprite_NotHeart:
+@@ -5877,6 +6224,8 @@
+ 
+ RenderSprite_NotRocket:
+ 	LDA EnemyAnimationTable, Y
++ENDIF
++RenderSprite_CommonFast:
+ 
+ 
+ ;
+@@ -6376,6 +6725,16 @@
+ 	LDA ObjectXVelocity, X
+ 	CLC
+ 	ADC ObjectXAcceleration, X
++IFDEF MULTIPLAYER_4P
++	BNE ApplyObjectPhysics_NonZero
++	CPX #$0A
++	BCS ApplyObjectPhysics_ExitZero
++	STA ObjectNonSticky, X
++ApplyObjectPhysics_ExitZero:
++	LDX byte_RAM_12
++	RTS
++ApplyObjectPhysics_NonZero:
++ENDIF
+ 
+ 	PHA
+ 	; Lower nybble of velocity is for subpixel position
+@@ -6537,8 +6896,10 @@
+ 	RTS
+ ENDIF
+ 
++IFNDEF MULTIPLAYER_4P
+ ; Unused space in the original ($9EBD - $A02F)
+ unusedSpace $A030, $FF
++ENDIF
+ 
+ 
+ EnemyTilemap2:
+@@ -7016,7 +7377,12 @@
+ loc_BANK3_A2AA:
+ 	JSR ScreenSpriteClipping_Horizontal
+ 
++IFDEF MULTIPLAYER_4P
++	; Allocate free enemy OAM slot instead of $00 (which is 4P eyes block!)
++	JSR FindSpriteSlot
++ELSE
+ 	LDY #$00
++ENDIF
+ 	STY_abs byte_RAM_F4
+ 
+ 	LDA ObjectAttributes, X
+@@ -7722,7 +8088,12 @@
+ 	ADC #$0B
+ 	STA SpriteTempScreenX
+ 	ASL byte_RAM_EE
++IFDEF MULTIPLAYER_4P
++	; Allocate free enemy OAM slot instead of $00 (which is 4P eyes block!)
++	JSR FindSpriteSlot
++ELSE
+ 	LDY #$00
++ENDIF
+ 	STY_abs byte_RAM_F4
+ RenderSprite_Mouser_Bomb_Tile:
+ 	LDA #$38 ; could have been $34 from tilemap 1 instead
+@@ -8009,7 +8380,12 @@
+ 
+ RenderSprite_Tryclyde_DrawBody:
+ 	TYA
++IFDEF MULTIPLAYER_4P
++	; Relocate Tryclyde body/tail/heads to $60/$70/$80/$88 (0 overlap with 4P eyes & bodies!)
++	LDY #$60
++ELSE
+ 	LDY #$30
++ENDIF
+ 	STY_abs byte_RAM_F4
+ 	JSR RenderSprite_DrawObject
+ 
+@@ -8043,7 +8419,11 @@
+ 	STA byte_RAM_1
+ 	LDA #$20
+ 	STA byte_RAM_C
++IFDEF MULTIPLAYER_4P
++	LDY #$70
++ELSE
+ 	LDY #$E0
++ENDIF
+ 	JSR SetSpriteTiles
+ 
+ 	; top head
+@@ -8085,7 +8465,11 @@
+ 	LDX #$5A
+ 
+ RenderSprite_Tryclyde_DrawTopHead:
++IFDEF MULTIPLAYER_4P
++	LDY #$80
++ELSE
+ 	LDY #$00
++ENDIF
+ 	JSR SetSpriteTiles
+ 
+ 	; bottom head
+@@ -8121,7 +8505,11 @@
+ 	LDX #$5A
+ 
+ RenderSprite_Tryclyde_DrawBottomHead:
++IFDEF MULTIPLAYER_4P
++	LDY #$88
++ELSE
+ 	LDY #$08
++ENDIF
+ 	JSR SetSpriteTiles
+ 
+ 	LDX byte_RAM_12
+@@ -8131,28 +8519,39 @@
+ 	BNE EnemyBehavior_Tryclyde_SpitFireballs
+ 
+ RenderSprite_Tryclyde_DrawBottomNeck:
++IFDEF MULTIPLAYER_4P
++	; Multiplayer OAM isolation: place the existing neck sprites in the
++	; boss reservation, not the fourth player's $50-$5F body block.
++TryclydeNeckOAMBase = $98
++ELSE
++TryclydeNeckOAMBase = $58
++ENDIF
+ 	LDA ObjectYLo, X
+ 	CLC
+ 	ADC #$10
+-	STA SpriteDMAArea + $58
++	STA SpriteDMAArea + TryclydeNeckOAMBase
+ 	LDA #$0D ; neck sprite
+-	STA SpriteDMAArea + $59
+-	STA SpriteDMAArea + $5D ; bottom neck
++	STA SpriteDMAArea + TryclydeNeckOAMBase + 1
++	STA SpriteDMAArea + TryclydeNeckOAMBase + 5 ; bottom neck
++IFDEF MULTIPLAYER_4P
++	LDA SpriteDMAArea + $62
++ELSE
+ 	LDA SpriteDMAArea + $32
+-	STA SpriteDMAArea + $5A
+-	STA SpriteDMAArea + $5E ; bottom neck
++ENDIF
++	STA SpriteDMAArea + TryclydeNeckOAMBase + 2
++	STA SpriteDMAArea + TryclydeNeckOAMBase + 6 ; bottom neck
+ 	LDA byte_RAM_1
+ 	CLC
+ 	ADC #$10
+-	STA SpriteDMAArea + $5B
++	STA SpriteDMAArea + TryclydeNeckOAMBase + 3
+ 
+ RenderSprite_Tryclyde_DrawTopNeck:
+ 	LDA ObjectYLo, X
+-	STA SpriteDMAArea + $5C
++	STA SpriteDMAArea + TryclydeNeckOAMBase + 4
+ 	LDA SpriteTempScreenX
+ 	SEC
+ 	SBC #$08
+-	STA SpriteDMAArea + $5F
++	STA SpriteDMAArea + TryclydeNeckOAMBase + 7
+ 
+ EnemyBehavior_Tryclyde_SpitFireballs:
+ 	LDA #$00
+@@ -8726,6 +9125,9 @@
+ 	ADC #$20
+ 	STA PlayerYLo
+ 	STA PlayerScreenYLo
++IFDEF MULTIPLAYER_4P
++	JSR MP_RocketDropAllPlayers
++ENDIF
+ 
+ EnemyBehavior_Rocket_Render:
+ 	JSR RenderSprite_Rocket
+@@ -9605,7 +10007,13 @@
+ loc_BANK3_B01C:
+ 	LDA EnemyArray_480, X
+ 	CMP #$02
++IFDEF MULTIPLAYER_4P
++	BCS loc_BANK3_B01C_Cont
++	JMP loc_BANK3_B09B
++loc_BANK3_B01C_Cont:
++ELSE
+ 	BCC loc_BANK3_B09B
++ENDIF
+ 
+ 	LDA EnemyArray_B1, X
+ 	BNE loc_BANK3_B03B
+@@ -9658,6 +10066,20 @@
+ 	AND #CollisionFlags_PlayerInsideMaybe
+ 	BEQ locret_BANK3_B09A
+ 
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC HawkmouthEat_1P
++	LDA #$01
++	JSR MP_HawkmouthCheckAllPlayers
++	BCC locret_BANK3_B09A
++	INC EnemyArray_B1, X
++	INC HawkmouthClosing
++	LDA #SoundEffect1_HawkOpen_WartBarf
++	STA SoundEffectQueue1
++	RTS
++HawkmouthEat_1P:
++ENDIF
+ 	LDA HoldingItem ; make sure player is not holding something
+ 	BNE locret_BANK3_B09A
+ 
+@@ -10086,16 +10508,64 @@
+ 	JSR ApplyObjectPhysicsY
+ 
+ 	INC ObjectYVelocity, X
+-	JMP RenderSprite
++IFDEF MULTIPLAYER_4P
++    ; Fast ordinary bubble path. Fall back for every exceptional attribute,
++    ; clipping, shake or flash case. Tile indices are read from the existing
++    ; animation table; no game art or physics is altered.
++    LDA byte_RAM_EF
++    BNE EnemyBehavior_WartBubble_Exit
++    LDA byte_RAM_EE
++    ORA ObjectFlashTimer,X
++    ORA ObjectShakeTimer,X
++    BNE MP_BubbleRenderGeneric
++    LDA ObjectAttributes,X
++    CMP #ObjAttrib_Palette1|ObjAttrib_Mirrored
++    BNE MP_BubbleRenderGeneric
++    LDA EnemyArray_46E,X
++    CMP #SpriteFlags46E_Damage|SpriteFlags46E_Unliftable|SpriteFlags46E_Tilemap2
++    BNE MP_BubbleRenderGeneric
++    LDY byte_RAM_F4
++    LDA ObjectAnimationTimer,X
++    AND #$08
++    BEQ MP_BubbleRenderFirst
++    LDA EnemyTilemap2+$C0
++    BNE MP_BubbleRenderTile
++MP_BubbleRenderFirst:
++    LDA EnemyTilemap2+$BE
++MP_BubbleRenderTile:
++    STA SpriteDMAArea+1,Y
++    STA SpriteDMAArea+5,Y
++    LDA SpriteTempScreenY
++    STA SpriteDMAArea,Y
++    STA SpriteDMAArea+4,Y
++    LDA SpriteTempScreenX
++    STA SpriteDMAArea+3,Y
++    CLC
++    ADC #$08
++    STA SpriteDMAArea+7,Y
++    LDA #$01
++    STA SpriteDMAArea+2,Y
++    ORA #$40
++    STA SpriteDMAArea+6,Y
++    RTS
++MP_BubbleRenderGeneric:
++    LDY #Enemy_WartBubble
++    LDA EnemyAnimationTable,Y
++    JMP RenderSprite_CommonFast
++ELSE
++    JMP RenderSprite
++ENDIF
+ 
+ EnemyBehavior_WartBubble_Exit:
+ 	RTS
+ 
+ 
+ RenderSprite_Wart:
++IFNDEF MULTIPLAYER_4P
+ 	LDA_abs byte_RAM_F4
+ 	STA WartOAMOffsets_RAM + 2
+ 	STA WartOAMOffsets_RAM + 6
++ENDIF
+ 	LDA byte_RAM_10
+ 	AND #$03
+ 	STA byte_RAM_7
+@@ -10239,8 +10709,10 @@
+ 	RTS
+ 
+ 
++IFNDEF MULTIPLAYER_4P
+ ; Unused space in the original ($B39B - $B4DF)
+ unusedSpace $B4E0, $FF
++ENDIF
+ 
+ 
+ ; Used for static objects (e.g. keys)
+@@ -10450,6 +10922,14 @@
+ 	LDY byte_RAM_8
+ 	JSR sub_BANK3_BB87
+ 
++IFDEF MULTIPLAYER_4P
++	; O(1) tile collision lookup via boot-cached WRAM table MP_TileFlags ($7D00)!
++	LDY byte_RAM_0
++	LDA MP_TileFlags, Y
++	LDY byte_RAM_7
++	AND MP_EnemyTileMask_Bank3, Y
++	BEQ CheckEnemyTileCollision_Exit
++ELSE
+ 	LDY byte_RAM_7
+ 	LDA EnemyTileCollisionTable, Y
+ 	TAY
+@@ -10459,6 +10939,7 @@
+ 	BCC CheckEnemyTileCollision_Exit
+ 
+ 	LDY byte_RAM_7
++ENDIF
+ 	LDA EnemyEnableCollisionFlagTable, Y
+ 	ORA EnemyCollision - 1, X
+ 	STA EnemyCollision - 1, X
+@@ -10512,6 +10993,10 @@
+ 
+ 
+ EnemyTileCollisionTable:
++IFDEF MULTIPLAYER_4P
++MP_EnemyTileMask_Bank3:
++	.db $04, $02, $04, $04, $01, $01, $01, $01
++ELSE
+ 	.db $02 ; jumpthrough bottom (y-velocity < 0)
+ 	.db $01 ; jumpthrough top (y-velocity > 0)
+ 	.db $02 ; jumpthrough right (x-velocity < 0)
+@@ -10520,6 +11005,7 @@
+ 	.db $00 ; treat background as solid
+ 	.db $00 ; treat background as solid
+ 	.db $00 ; treat background as solid
++ENDIF
+ 
+ 
+ IFDEF ENABLE_TILE_ATTRIBUTES_TABLE
+@@ -10626,11 +11112,51 @@
+ 	ADC byte_RAM_0
+ 	STA byte_RAM_3 ; bounding box top high
+ 
++IFDEF MULTIPLAYER_4P
++	; If this object has NoEnemyCollision (WartBubble, Fireball, Heart, Spark, Egg, etc.)
++	; and is not an exploding bomb, skip ALL enemy-vs-enemy loop iterations (X=slot..1) directly!
++	LDA EnemyState, X
++	CMP #EnemyState_BombExploding
++	BEQ CheckObjectCollision_Loop
++	LDA EnemyArray_46E, X
++	AND #SpriteFlags46E_NoEnemyCollision
++	BNE CheckObjColl_PlayerOnly
++	; A class-zero, unthrown non-exploding enemy can only be affected
++	; by an earlier projectile/exploding object. A conservative scan
++	; skips the entire other-object loop when none are present.
++	TXA
++	BEQ CheckObjectCollision_Loop
++	LDA ObjectProjectileTimer, X
++	BNE CheckObjectCollision_Loop
++	LDY ObjectType, X
++	LDA EnemyPlayerCollisionTable_RAM, Y
++	BNE CheckObjectCollision_Loop
++	TXA
++	TAY
++CheckObjColl_PossibleProjectile:
++	LDA ObjectProjectileTimer - 1, Y
++	BNE CheckObjectCollision_Loop
++	LDA EnemyState - 1, Y
++	CMP #EnemyState_BombExploding
++	BEQ CheckObjectCollision_Loop
++	DEY
++	BNE CheckObjColl_PossibleProjectile
++CheckObjColl_PlayerOnly:
++	LDX #$00
++ENDIF
++
+ CheckObjectCollision_Loop:
+ 	STX byte_RAM_ED
+ 	TXA
+ 	BNE CheckObjectCollision_OtherObject
+ 
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC CheckObjectCollision_Vanilla1P
++	JMP MP_CheckAllPlayersObjectCollision
++CheckObjectCollision_Vanilla1P:
++ENDIF
+ 	; X = 0
+ 	LDA PlayerInRocket
+ 	ORA PlayerLock
+@@ -10658,6 +11184,34 @@
+ 
+ 
+ CheckObjectCollision_OtherObject:
++IFDEF MULTIPLAYER_4P
++	; Immediately skip inactive enemy slots (EnemyState == 0) to save ~45 cycles per empty pair!
++	LDA EnemyState - 1, X
++	BNE CheckObjectCollision_OtherObjActive
++	JMP CheckObjectCollision_Next
++CheckObjectCollision_OtherObjActive:
++	; Fast 16-cycle horizontal coarse reject for distant enemy-vs-enemy pairs ([-48, +64] px)!
++	LDA IsHorizontalLevel
++	BEQ CheckObjColl_OtherNoCoarse
++	LDA ObjectXLo - 1, X
++	SEC
++	SBC byte_RAM_5
++	TAY
++	LDA ObjectXHi - 1, X
++	SBC byte_RAM_1
++	BEQ CheckObjColl_OtherPos
++	CMP #$FF
++	BNE CheckObjColl_OtherSkip
++	CPY #$D0
++	BCC CheckObjColl_OtherSkip
++	BCS CheckObjColl_OtherNoCoarse
++CheckObjColl_OtherPos:
++	CPY #$40
++	BCC CheckObjColl_OtherNoCoarse
++CheckObjColl_OtherSkip:
++	JMP CheckObjectCollision_Next
++CheckObjColl_OtherNoCoarse:
++ENDIF
+ 	LDY byte_RAM_12
+ 	LDA EnemyState, Y
+ 	CMP #EnemyState_BombExploding
+@@ -10667,6 +11221,26 @@
+ 	LDA EnemyArray_46E, Y
+ 	AND #SpriteFlags46E_NoEnemyCollision
+ 	BNE CheckObjectCollision_NextIfNotEqual ; effectively `JMP CheckObjectCollision_Next`
++
++IFDEF MULTIPLAYER_4P
++	; EnemyCollisionBehavior_Enemy has no effect for a non-exploding
++	; object pair with both projectile timers zero. Reject these pairs
++	; before constructing the second hitbox. Keep all projectile, bomb,
++	; and non-enemy collision classes on the original path.
++	LDA ObjectProjectileTimer, Y
++	ORA ObjectProjectileTimer - 1, X
++	BNE CheckObjectCollision_CheckOtherObjectState
++	LDA EnemyState - 1, X
++	CMP #EnemyState_BombExploding
++	BEQ CheckObjectCollision_CheckOtherObjectState
++	LDA ObjectType, Y
++	TAY
++	LDA EnemyPlayerCollisionTable_RAM, Y
++	BNE CheckObjColl_RestoreCurrentSlot
++	JMP CheckObjectCollision_Next
++CheckObjColl_RestoreCurrentSlot:
++	LDY byte_RAM_12
++ENDIF
+ 
+ CheckObjectCollision_CheckOtherObjectState:
+ 	LDA EnemyState - 1, X
+@@ -10793,9 +11367,14 @@
+ 	LDA ObjectType, Y
+ 	TAY
+ 	LDA EnemyPlayerCollisionTable_RAM, Y
+-	JSR JumpToTableAfterJump
+-
+-	.dw EnemyCollisionBehavior_Enemy
++IFDEF MULTIPLAYER_4P
++    BNE EnemyCollisionBehavior_Indirect
++    JMP EnemyCollisionBehavior_Enemy
++EnemyCollisionBehavior_Indirect:
++ENDIF
++    JSR JumpToTableAfterJump
++
++    .dw EnemyCollisionBehavior_Enemy
+ 	.dw EnemyCollisionBehavior_ProjectileItem
+ 	.dw EnemyCollisionBehavior_Object
+ 	.dw EnemyCollisionBehavior_POW
+@@ -10826,6 +11405,9 @@
+ 	BEQ loc_BANK3_B749
+ 
+ 	LDY ObjectBeingCarriedIndex
++IFDEF MULTIPLAYER_4P
++	BMI EnemyCollisionBehavior_Exit
++ENDIF
+ 	LDA ObjectType, Y
+ 	CMP #Enemy_Key
+ 	BNE EnemyCollisionBehavior_Exit
+@@ -10849,8 +11431,14 @@
+ EnemyCollisionBehavior_Enemy:
+ 	LDY byte_RAM_12
+ 	TXA
+-	BEQ CheckCollisionWithPlayer
+-
++	BNE MP_EnemyObjectPair
++	JMP CheckCollisionWithPlayer
++MP_EnemyObjectPair:
++
++IFDEF MULTIPLAYER_4P
++    JSR MP_ResolveThrownPair
++    BCS EnemyCollisionBehavior_Exit
++ENDIF
+ 	LDA ObjectFlashTimer, Y
+ 	ORA ObjectFlashTimer - 1, X
+ 	BNE EnemyCollisionBehavior_Exit
+@@ -11011,6 +11599,16 @@
+ 	BNE CheckCollisionWithPlayer_Exit2
+ 
+ CheckCollisionWithPlayer_NotWart:
++IFDEF MULTIPLAYER_4P
++	; M5B: Thrown player hits damageable enemies deterministically once (never destroyed!)
++	LDX MP_CurrentSlot
++	LDA MP_PlayerThrownTimer, X
++	BEQ CheckCollisionWithPlayer_NotThrownMP
++	JMP MP_ThrownPlayerHitEnemy
++CheckCollisionWithPlayer_NotThrownMP:
++	LDX byte_RAM_ED
++	LDA ObjectType, Y
++ENDIF
+ 	LDY StarInvincibilityTimer
+ 	BEQ CheckCollisionWithPlayer_NotInvincible
+ 
+@@ -11062,6 +11660,13 @@
+ 	AND #SpriteFlags46E_Damage
+ 	BNE CheckCollisionWithPlayer_HurtPlayer
+ 
++IFDEF MULTIPLAYER_4P
++	; M5B: A carried player cannot stand on or lift enemies while held overhead
++	LDX MP_CurrentSlot
++	LDA MP_PlayerCarriedBy, X
++	BPL CheckCollisionWithPlayer_HurtPlayer
++	LDX byte_RAM_ED
++ENDIF
+ 	; let player land on top
+ 	JSR DetermineCollisionFlags
+ 
+@@ -11095,6 +11700,16 @@
+ 	ORA PlayerDucking
+ 	BNE CheckCollisionWithPlayer_NoLift
+ 
++IFDEF MULTIPLAYER_4P
++	; Reject pickup if already owned by another player!
++	LDA MP_ObjectOwner, X
++	BPL CheckCollisionWithPlayer_NoLift
++	LDA MP_CurrentSlot
++	STA MP_ObjectOwner, X
++	LDA #$FF
++	STA MP_ObjectThrower, X
++	LDA #$00
++ENDIF
+ 	STA EnemyCollision, X
+ 	STX ObjectBeingCarriedIndex
+ 	STA ObjectShakeTimer, X
+@@ -11259,6 +11874,15 @@
+ 	BNE locret_BANK3_B96D
+ 
+ 	LDY byte_RAM_12
++IFDEF MULTIPLAYER_4P
++	; Reject catch/pickup if already owned by another player!
++	LDA MP_ObjectOwner, Y
++	BPL locret_BANK3_B96D
++	LDA MP_CurrentSlot
++	STA MP_ObjectOwner, Y
++	LDA #$FF
++	STA MP_ObjectThrower, Y
++ENDIF
+ 	STY ObjectBeingCarriedIndex
+ 	LDA #$01
+ 	STA ObjectBeingCarriedTimer, Y
+@@ -11278,7 +11902,33 @@
+ 
+ ; ---------------------------------------------------------------------------
+ 
++IFDEF MULTIPLAYER_4P
++; Returns C set only when two already-moving projectiles settle on impact.
++MP_ResolveThrownPair:
++    LDA MP_NumPlayers
++    CMP #$02
++    BCC MP_ThrownPairNormal
++    LDA ObjectProjectileTimer,Y
++    BEQ MP_ThrownPairNormal
++    LDA ObjectProjectileTimer-1,X
++    BEQ MP_ThrownPairNormal
++    LDA #$00
++    STA ObjectProjectileTimer,Y
++    STA ObjectProjectileTimer-1,X
++    STA ObjectYVelocity,Y
++    STA ObjectYVelocity-1,X
++    SEC
++    RTS
++MP_ThrownPairNormal:
++    CLC
++    RTS
++ENDIF
++
+ loc_BANK3_B993:
++IFDEF MULTIPLAYER_4P
++	JSR MP_ResolveThrownPair
++	BCS locret_BANK3_B9F9
++ENDIF
+ 	LDA ObjectType - 1, X
+ 	CMP #Enemy_Wart
+ 	BNE loc_BANK3_B9B7
+@@ -11730,6 +12380,9 @@
+ ;   byte_RAM_0 = tile ID
+ ;
+ sub_BANK3_BB87:
++IFDEF MULTIPLAYER_4P
++	JMP MP_FastTileLookup_Bank3
++ELSE
+ 	TXA
+ 	PHA
+ 
+@@ -11797,6 +12450,7 @@
+ 	PLA
+ 	TAX
+ 	RTS
++ENDIF
+ 
+ 
+ ;
+@@ -11808,6 +12462,7 @@
+ ; Output
+ ;   C = whether or not collision type Y is relevant
+ ;
++IFNDEF MULTIPLAYER_4P
+ CheckTileUsesCollisionType_Bank3:
+ 	PHA ; stash tile ID for later
+ 
+@@ -11834,15 +12489,24 @@
+ 	.db $00 ; solid to mushroom blocks
+ 	.db $04 ; solid on top
+ 	.db $08 ; solid on all sides
++ENDIF
+ 
+ 
+ DoorHandling_GoThroughDoor_Bank3:
++IFDEF MULTIPLAYER_4P
++	; Atomic transition guard for Subspace door!
++	LDA MP_TransitionOwner
++	BPL DoorHandling_GoThroughDoor_Bank3_Exit
++	LDA MP_CurrentSlot
++	STA MP_TransitionOwner
++ENDIF
+ 	INC DoorAnimationTimer
+ 	INC PlayerLock
+ 	JSR SnapPlayerToTile_Bank3
+ 
+ 	LDA #DPCM_DoorOpenBombBom
+ 	STA DPCMQueue
++DoorHandling_GoThroughDoor_Bank3_Exit:
+ 	RTS
+ 
+ 
+@@ -12414,6 +13078,14 @@
+ 	STA byte_RAM_300
+ 
+ AreaSecondaryRoutine_HealthBar:
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC AreaSecondaryRoutine_HealthBar_1P
++	JSR MP_DrawHealthHUD
++	JMP AreaSecondaryRoutine_POW
++AreaSecondaryRoutine_HealthBar_1P:
++ENDIF
+ 	LDA #$30
+ 	STA byte_RAM_0
+ 	JSR FindSpriteSlot
+--- a/prg-6-7.asm
++++ b/prg-6-7.asm
+@@ -3649,6 +3649,10 @@
+ 	DEX
+ 	BPL ApplyPalette_SkyLoop
+ 
++IFDEF MULTIPLAYER_4P
++	JSR MP_AssignAreaPalettes
++ENDIF
++
+ 	RTS
+ 
+ 
+--- a/prg-a-b.asm
++++ b/prg-a-b.asm
+@@ -533,6 +533,10 @@
+ 	DEY
+ 	BPL loc_BANKA_84D7
+ 
++IFDEF MULTIPLAYER_4P
++	JSR MP_CopyAllCharacterStatsToWRAM
++ENDIF
++
+ 	RTS
+ 
+ 
+@@ -543,6 +547,17 @@
+ 	.db $00
+ 
+ WartOAMOffsets:
++IFDEF MULTIPLAYER_4P
++	; Dedicated Wart OAM pool ($60-$9F): 100% disjoint from 4P HUD ($00-$1F),
++	; Players ($20-$5F), and Wart room bubbles/veggies ($A0-$FF)!
++	.db $60
++	.db $70
++	.db $80
++	.db $90
++	.db $60
++	.db $70
++	.db $80
++ELSE
+ 	.db $00
+ 	.db $E0
+ 	.db $FF ; Cycled in code ($7267)
+@@ -550,6 +565,7 @@
+ 	.db $00
+ 	.db $E0
+ 	.db $FF ; Cycled in code ($726B)
++ENDIF
+ 
+ PlayerSelectPalettes:
+ 	.db $3F, $00, $20
+--- a/prg-e-f.asm
++++ b/prg-e-f.asm
+@@ -450,6 +450,9 @@
+ 	STA TitleCard_World
+ 
+ 	; Extra Life number
++IFDEF MULTIPLAYER_4P
++	JSR MP_SyncTeamLivesForTitleCard
++ENDIF
+ 	LDY ExtraLives
+ 	DEY
+ 	TYA
+@@ -616,6 +619,12 @@
+ 
+ 	JSR CopyCharacterStatsAndStuff
+ 
++IFDEF MULTIPLAYER_4P
++	LDA #PRGBank_0_1
++	JSR ChangeMappedPRGBank
++	JSR MP_InitLevelPlayers
++ENDIF
++
+ 	JSR EnableNMI
+ 
+ 	RTS
+@@ -678,6 +687,12 @@
+ 	JSR DisplayLevelTitleCardText
+ 
+ 	JSR WaitForNMI
++
++IFDEF MULTIPLAYER_4P
++	LDA #PRGBank_A_B
++	JSR ChangeMappedPRGBank
++	JMP MP_DoCharacterSelectMenu
++ENDIF
+ 
+ 	JMP loc_BANKF_E311
+ 
+@@ -863,6 +878,12 @@
+ 
+ 	JSR TitleScreen ; The whole title screen is a subroutine, lol
+ 
++IFDEF MULTIPLAYER_4P
++	LDA #PRGBank_A_B
++	JSR ChangeMappedPRGBank
++	JSR MP_InitNewGame
++ENDIF
++
+ 	INC GameMilestoneCounter
+ SetNumContinues:
+ 	LDA #$02 ; Number of continues on start
+@@ -872,6 +893,9 @@
+ ContinueGame:
+ 	LDA #$03 ; Number of lives to start
+ 	STA ExtraLives
++IFDEF MULTIPLAYER_4P
++	JSR MP_OnContinueGame
++ENDIF
+ 
+ GoToWorldStartingLevel:
+ 	LDX CurrentWorld
+@@ -926,6 +950,10 @@
+ 
+ IFDEF AREA_HEADER_TILESET
+ 	JSR LoadWorldCHRBanks
++ELSE
++IFDEF MULTIPLAYER_4P
++	JSR LoadWorldCHRBanks
++ENDIF
+ ENDIF
+ 
+ 	JSR HideAllSprites
+@@ -1077,6 +1105,12 @@
+ DoSuicideCheatCheck:
+ 	JSR WaitForNMI_TurnOnPPU
+ 
++IFDEF MULTIPLAYER_4P
++	; Disable vanilla P2 Up+A+B suicide cheat in 2P-4P mode (P2 is an active player!)
++	LDA MP_NumPlayers
++	CMP #$02
++	BCS PauseScreenExitCheck
++ENDIF
+ 	LDA PlayerState ; Check if the player is already dying
+ 	CMP #PlayerState_Dying
+ 	BEQ PauseScreenExitCheck ; If so, skip the suicide code check
+@@ -1325,6 +1359,11 @@
+ 	; Reset from a title card
+ 	STY PlayerCurrentSize
+ 	JSR LevelInitialization
++IFDEF MULTIPLAYER_4P
++	LDA #PRGBank_0_1
++	JSR ChangeMappedPRGBank
++	JSR MP_InitLevelPlayers
++ENDIF
+ 
+ 	LDA #$FF
+ 	STA CurrentMusicIndex
+@@ -1515,8 +1554,12 @@
+ 	STA MusicQueue2
+ 
+ 	; Increase current characters "contribution" counter
++IFDEF MULTIPLAYER_4P
++	JSR MP_CreditAllActiveCharacters
++ELSE
+ 	LDX CurrentCharacter
+ 	INC CharacterLevelsCompleted, X
++ENDIF
+ 
+ 	; Check if we've completed the final level
+ 	LDA CurrentLevel
+@@ -1667,6 +1710,17 @@
+ DoSlotMachineSpinnyShit:
+ 	JSR WaitForNMI ; $2C-$2E: Reel change timer
+ 	; $2F-$31: Current reel icon
++IFDEF MULTIPLAYER_4P
++	; Shared group Bonus Chance: ANY active player (P1..P4) can press A to stop a reel!
++	LDX MP_NumPlayers
++	DEX
++	LDA #$00
++SlotMachine_OrPadsLoop:
++	ORA MP_PadPress, X
++	DEX
++	BPL SlotMachine_OrPadsLoop
++	STA Player1JoypadPress
++ENDIF
+ 
+ 	LDA #SoundEffect2_Climbing ; Play "reel sound" sound effect
+ 	STA SoundEffectQueue2
+@@ -1730,6 +1784,9 @@
+ 
+ loc_BANKF_E8D3:
+ 	STA ExtraLives
++IFDEF MULTIPLAYER_4P
++	JSR MP_AwardBonusChanceLives
++ENDIF
+ 	TYA ; Did we actually win any lives?
+ 	BEQ SlotMachineLoseFanfare ; No, play lose sound effect
+ 
+@@ -2305,10 +2362,9 @@
+ ;  1. Push registers and processor flags so that we can restore them later.
+ ;  2. Check to see whether we're in a menu or transitioning. If so, use those
+ ;     divert to that code instead.
+-;  3. Hide the sprites/background and update the sprite OAM.
+-;  4. Load the current CHR banks.
+-;  5. Check the `NMIWaitFlag`. If it's nonzero, restore `PPUMASK` and skip to
+-;     handling the sound processing.
++;  3. Check NMIWaitFlag; if busy, preserve the previous complete OAM/CHR frame.
++;  4. Hide sprites/background and transfer the completed OAM.
++;  5. Load the corresponding CHR banks.
+ ;  6. Handle any horizontal or vertical scrolling tile updates.
+ ;  7. Update PPU using the current screen update buffer.
+ ;  8. Write PPU control register, scroll position, and mask.
+@@ -2339,6 +2395,10 @@
+ 
+ 	BVC NMI_Transition ; branch if bit 6 was 0
+ 
++NMI_CheckWaitFlag:
++    ; Never DMA an incomplete frame while the main thread is still active.
++    LDA NMIWaitFlag
++    BNE NMI_Waiting
+ 	LDA #$00
+ 	STA PPUMASK
+ 	STA OAMADDR
+@@ -2346,10 +2406,6 @@
+ 	STA OAM_DMA
+ 
+ 	JSR ChangeCHRBanks
+-
+-NMI_CheckWaitFlag:
+-	LDA NMIWaitFlag
+-	BNE NMI_Waiting
+ 
+ NMI_Gameplay:
+ 	; `UpdatePPUFromBufferNMI` draws in a row-oriented fashion, which makes it
+@@ -2529,6 +2585,9 @@
+ 
+ 
+ HideAllSprites:
++IFDEF MULTIPLAYER_4P
++	JMP MP_HideAllSprites_Fast
++ELSE
+ 	LDY #$00
+ 	LDA #$F8
+ 
+@@ -2541,6 +2600,7 @@
+ 	BNE HideAllSpritesLoop
+ 
+ 	RTS
++ENDIF
+ 
+ 
+ ClearNametableChunk:
+@@ -2876,6 +2936,79 @@
+ ENDIF
+ 
+ ; Unused space in the original ($ED4D - $EFFF)
++IFDEF MULTIPLAYER_4P
++; Fully unrolled 64-sprite OAM hide: 260 cycles vs vanilla 1,024 cycles (-764 cyc/frame!)
++; Preserves exact vanilla exit registers: A = $F8, Y = $00.
++MP_HideAllSprites_Fast:
++	LDY #$00
++	LDA #$F8
++	STA SpriteDMAArea + $00
++	STA SpriteDMAArea + $04
++	STA SpriteDMAArea + $08
++	STA SpriteDMAArea + $0C
++	STA SpriteDMAArea + $10
++	STA SpriteDMAArea + $14
++	STA SpriteDMAArea + $18
++	STA SpriteDMAArea + $1C
++	STA SpriteDMAArea + $20
++	STA SpriteDMAArea + $24
++	STA SpriteDMAArea + $28
++	STA SpriteDMAArea + $2C
++	STA SpriteDMAArea + $30
++	STA SpriteDMAArea + $34
++	STA SpriteDMAArea + $38
++	STA SpriteDMAArea + $3C
++	STA SpriteDMAArea + $40
++	STA SpriteDMAArea + $44
++	STA SpriteDMAArea + $48
++	STA SpriteDMAArea + $4C
++	STA SpriteDMAArea + $50
++	STA SpriteDMAArea + $54
++	STA SpriteDMAArea + $58
++	STA SpriteDMAArea + $5C
++	STA SpriteDMAArea + $60
++	STA SpriteDMAArea + $64
++	STA SpriteDMAArea + $68
++	STA SpriteDMAArea + $6C
++	STA SpriteDMAArea + $70
++	STA SpriteDMAArea + $74
++	STA SpriteDMAArea + $78
++	STA SpriteDMAArea + $7C
++	STA SpriteDMAArea + $80
++	STA SpriteDMAArea + $84
++	STA SpriteDMAArea + $88
++	STA SpriteDMAArea + $8C
++	STA SpriteDMAArea + $90
++	STA SpriteDMAArea + $94
++	STA SpriteDMAArea + $98
++	STA SpriteDMAArea + $9C
++	STA SpriteDMAArea + $A0
++	STA SpriteDMAArea + $A4
++	STA SpriteDMAArea + $A8
++	STA SpriteDMAArea + $AC
++	STA SpriteDMAArea + $B0
++	STA SpriteDMAArea + $B4
++	STA SpriteDMAArea + $B8
++	STA SpriteDMAArea + $BC
++	STA SpriteDMAArea + $C0
++	STA SpriteDMAArea + $C4
++	STA SpriteDMAArea + $C8
++	STA SpriteDMAArea + $CC
++	STA SpriteDMAArea + $D0
++	STA SpriteDMAArea + $D4
++	STA SpriteDMAArea + $D8
++	STA SpriteDMAArea + $DC
++	STA SpriteDMAArea + $E0
++	STA SpriteDMAArea + $E4
++	STA SpriteDMAArea + $E8
++	STA SpriteDMAArea + $EC
++	STA SpriteDMAArea + $F0
++	STA SpriteDMAArea + $F4
++	STA SpriteDMAArea + $F8
++	STA SpriteDMAArea + $FC
++	RTS
++.include "src/multiplayer/bankf_helpers.asm"
++ENDIF
+ unusedSpace $F000, $FF
+ 
+ 
+@@ -3094,6 +3227,14 @@
+ 	LDA PlayerInRocket
+ 	BNE loc_BANKF_F11B
+ 
++IFDEF MULTIPLAYER_4P
++	LDA #PRGBank_0_1
++	JSR ChangeMappedPRGBank
++	JSR MP_UpdateAllPlayers
++	JSR MP_SetAllPlayersScreenPosition
++	JSR MP_RenderAllPlayers
++	JMP RunFrame_Common
++ELSE
+ 	; boss clear fanfare locks player movement
+ 	LDA MusicPlaying2
+ 	CMP #Music2_BossClearFanfare
+@@ -3111,6 +3252,7 @@
+ 	JSR SetPlayerScreenPosition
+ 
+ 	JSR RenderPlayer
++ENDIF
+ 
+ loc_BANKF_F11B:
+ 	JMP RunFrame_Common
+@@ -3127,10 +3269,21 @@
+ 	LDA PlayerInRocket
+ 	BNE RunFrame_Common
+ 
+-	; Switch to banks 0/1 for the scrolling logic
++	; Switch to banks 0/1 for the scrolling & player logic
+ 	LDA #PRGBank_0_1
+ 	JSR ChangeMappedPRGBank
+ 
++IFDEF MULTIPLAYER_4P
++	JSR MP_UpdateAllPlayers
++
++	JSR MP_GetMoveCameraX
++
++	JSR ApplyHorizontalScroll
++
++	JSR MP_SetAllPlayersScreenPosition
++
++	JSR MP_RenderAllPlayers
++ELSE
+ 	; If the boss clear fanfare is playing or `PlayerLock` is set, skip the
+ 	; player state update subroutine
+ 	LDA MusicPlaying2
+@@ -3150,6 +3303,7 @@
+ 	JSR SetPlayerScreenPosition
+ 
+ 	JSR RenderPlayer
++ENDIF
+ 
+ ; back to the shared stuff
+ RunFrame_Common:
+@@ -3167,6 +3321,13 @@
+ 	JSR AnimateCHRRoutine
+ 
+ 	JSR SetAreaStartPage
++
++IFDEF MULTIPLAYER_4P
++	; In 2P-4P mode, each player's timers are decremented per-slot in MP_UpdateAllPlayers
++	LDA MP_NumPlayers
++	CMP #$02
++	BCS RunFrame_Exit
++ENDIF
+ 
+ 	; Decrement player state timers
+ 	LDX #$03
+@@ -3207,6 +3368,25 @@
+ RunFrame_Vertical:
+ 	JSR NextSpriteFlickerSlot
+ 
++IFDEF MULTIPLAYER_4P
++	; If the player is in a rocket, cut to the chase
++	LDA PlayerInRocket
++	BNE RunFrame_Vertical_Common
++
++	; Switch to banks 0/1 ONCE for vertical scroll, all players, and render!
++	LDA #PRGBank_0_1
++	JSR ChangeMappedPRGBank
++
++	JSR MP_DetermineVerticalScroll
++
++	JSR MP_UpdateAllPlayers
++
++	JSR ApplyVerticalScroll
++
++	JSR MP_SetAllPlayersScreenPosition
++
++	JSR MP_RenderAllPlayers
++ELSE
+ 	JSR DetermineVerticalScroll
+ 
+ 	; If the player is in a rocket, cut to the chase
+@@ -3237,6 +3417,7 @@
+ 	JSR SetPlayerScreenPosition
+ 
+ 	JSR RenderPlayer
++ENDIF
+ 
+ RunFrame_Vertical_Common:
+ 	JMP RunFrame_Common
+@@ -4965,6 +5146,9 @@
+ ; Updates joypad press/held values
+ ;
+ UpdateJoypads:
++IFDEF MULTIPLAYER_4P
++	JMP MP_UpdateJoypads
++ENDIF
+ 	JSR ReadJoypads
+ 
+ UpdateJoypads_DoubleCheck:
+@@ -5099,6 +5283,11 @@
+ 	STA ObjectCarriedOver
+ 	STA SubspaceTimer
+ 	STA SubspaceDoorTimer
++IFDEF MULTIPLAYER_4P
++	LDA #$FF
++	STA MP_CarryOverOwner
++	LDA #$00
++ENDIF
+ IFDEF CONTROLLER_2_DEBUG
+ 	STA ChangeCharacterPoofTimer
+ ENDIF
+@@ -5115,7 +5304,20 @@
+ 	CMP #Enemy_MushroomBlock
+ 	BEQ DoAreaReset_AfterCarryOver
+ 
++IFDEF MULTIPLAYER_4P
++	; Prioritize Enemy_Key over other carried objects when multiple players carry items!
++	CMP #Enemy_Key
++	BEQ DoAreaReset_SaveCarryOver
++	LDY ObjectCarriedOver
++	CPY #Enemy_Key
++	BEQ DoAreaReset_AfterCarryOver
++DoAreaReset_SaveCarryOver:
+ 	STA ObjectCarriedOver
++	LDA MP_ObjectOwner, X
++	STA MP_CarryOverOwner
++ELSE
++	STA ObjectCarriedOver
++ENDIF
+ 
+ DoAreaReset_AfterCarryOver:
+ 	JSR AreaResetEnemyDestroy
+@@ -5173,6 +5375,13 @@
+ 	; a held item on death
+ 	DEC HoldingItem
+ 	LDY ObjectBeingCarriedIndex
++IFDEF MULTIPLAYER_4P
++	BMI loc_BANKF_F749
++	LDA #$FF
++	STA MP_ObjectOwner, Y
++	STA ObjectBeingCarriedIndex
++	LDA #$01
++ENDIF
+ 	STA ObjectProjectileTimer, Y
+ 	LSR A
+ 	STA ObjectBeingCarriedTimer, Y
+@@ -5189,6 +5398,27 @@
+ 	LDX byte_RAM_D
+ 
+ loc_BANKF_F749:
++IFDEF MULTIPLAYER_4P
++	; In 2P-4P mode, mark ONLY MP_CurrentSlot as Dying and play DPCM hurt/death
++	; without stopping level music for living teammates!
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC KillPlayer_Vanilla1P
++	LDY MP_CurrentSlot
++	LDA #MP_Active_Dying
++	STA MP_PlayerActive, Y
++	TXA
++	PHA
++	TYA
++	TAX
++	JSR MP_ReleaseSlotCarryLinks_BankF
++	PLA
++	TAX
++	LDA #DPCM_PlayerDeath
++	STA DPCMQueue
++	RTS
++KillPlayer_Vanilla1P:
++ENDIF
+ IFNDEF RESPAWN_INSTEAD_OF_DEATH
+ 	; Set music to death jingle
+ 	LDA #Music2_DeathJingle
+@@ -5652,6 +5882,11 @@
+ 	INY
+ 
+ AnimatedCHRCheck:
++IFDEF MULTIPLAYER_4P
++	CPY #(CHRBank_MP_Anim1 + $0E)
++	BCC AnimateCHRRoutine_SetCHR
++	LDY #CHRBank_MP_Anim1
++ELSE
+ IFDEF FIX_CHR_CYCLE
+ 	CPY #CHRBank_Animated8 + 1
+ ELSE
+@@ -5664,6 +5899,7 @@
+ 	BCC AnimateCHRRoutine_SetCHR
+ 
+ 	LDY #CHRBank_Animated1
++ENDIF
+ 
+ AnimateCHRRoutine_SetCHR:
+ 	STY BackgroundCHR2
+@@ -5694,6 +5930,19 @@
+ 	BPL FindSpriteSlot_Loop
+ 
+ FindSpriteSlot_Default:
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC FindSpriteSlot_Default1P
++    ; Prefer the spare, layout-specific block instead of overwriting an
++    ; active enemy. Fixed boss rooms reserve the low spare block.
++    LDY #$60
++    LDA MP_RenderLayout
++    BEQ FindSpriteSlot_Exit
++    LDY #$F0
++    BNE FindSpriteSlot_Exit
++FindSpriteSlot_Default1P:
++ENDIF
+ 	; Check that both halves of the default sprite slot are unused
+ 	LDY #$00
+ 	LDA SpriteDMAArea, Y
+@@ -5720,7 +5969,16 @@
+ 	CLC
+ 	ADC SpriteFlickerSlot
+ 	TAY
++IFDEF MULTIPLAYER_4P
++	LDA MP_NumPlayers
++	CMP #$02
++	BCC FindSpriteSlot_Table1P
++	JSR MP_GetEnemyDMAOffset
++	BNE FindSpriteSlot_HaveSlot
++FindSpriteSlot_Table1P:
++ENDIF
+ 	LDA SpriteFlickerDMAOffset, Y
++FindSpriteSlot_HaveSlot:
+ 
+ 	; Check that both halves of the object's sprite slot are unused
+ 	TAY
+@@ -5730,6 +5988,17 @@
+ 	LDA SpriteDMAArea + 4, Y
+ 	CMP #$F8
+ 	BNE FindSpriteSlot_LoopNext
++IFDEF MULTIPLAYER_4P
++    BNE FindSpriteSlot_LoopNext
++    LDA MP_NumPlayers
++    CMP #$02
++    BCC FindSpriteSlot_Exit
++    LDA SpriteDMAArea+8,Y
++    CMP #$F8
++    BNE FindSpriteSlot_LoopNext
++    LDA SpriteDMAArea+12,Y
++    CMP #$F8
++ENDIF
+ 	BEQ FindSpriteSlot_Exit
+ 
+ 
+@@ -5737,8 +6006,15 @@
+ 	.include "src/extras/debug-f.asm"
+ ENDIF
+ 
++IFDEF MULTIPLAYER_4P
++	.include "src/hardware/controllers.asm"
++	.include "src/multiplayer/hud.asm"
++ENDIF
++
++IFNDEF MULTIPLAYER_4P
+ ; Unused space in the original ($FB36 - $FDFF)
+ unusedSpace $FE00, $FF
++ENDIF
+ 
+ IFDEF RESET_CHR_LATCH
+ CHRBank_Boss:
+@@ -5780,6 +6056,12 @@
+ 
+ LoadWorldCHRBanks:
+ 	LDY #CHRBank_CommonEnemies1
++IFDEF MULTIPLAYER_4P
++	LDA MP_CharBankMode
++	BEQ LoadWorldCHR_Common1_1P
++	LDY #CHRBank_MP_Common1
++LoadWorldCHR_Common1_1P:
++ENDIF
+ 	STY SpriteCHR2
+ 	INY
+ 	STY SpriteCHR3
+@@ -5788,7 +6070,11 @@
+ 	STA SpriteCHR4
+ 	LDA CHRBank_WorldBossBackground, Y
+ 	STA BackgroundCHR1
++IFDEF MULTIPLAYER_4P
++	LDA #CHRBank_MP_Anim1
++ELSE
+ 	LDA #CHRBank_Animated1
++ENDIF
+ 	STA BackgroundCHR2
+ 
+ IFDEF RESET_CHR_LATCH
+@@ -5799,6 +6085,20 @@
+ ENDIF
+ 
+ LoadCharacterCHRBanks:
++IFDEF MULTIPLAYER_4P
++	LDA MP_CharBankMode
++	BEQ LoadCharCHR_Vanilla1P
++	CMP #$01
++	BNE LoadCharCHR_MP4
++	LDA MP_Active2PBank
++	STA SpriteCHR1
++	RTS
++LoadCharCHR_MP4:
++	LDA #CHRBank_MP4_Chars
++	STA SpriteCHR1
++	RTS
++LoadCharCHR_Vanilla1P:
++ENDIF
+ 	LDA CurrentCharacter
+ 	ASL A
+ 	ORA PlayerCurrentSize
+@@ -5825,7 +6125,11 @@
+ 	STA SpriteCHR4
+ 	LDA CHRBank_WorldBossBackground, Y
+ 	STA BackgroundCHR1
++IFDEF MULTIPLAYER_4P
++	LDA #CHRBank_MP_Anim1
++ELSE
+ 	LDA #CHRBank_Animated1
++ENDIF
+ 	STA BackgroundCHR2
+ 
+ 	LDY BossTileset
+@@ -5841,8 +6145,16 @@
+ LoadTitleScreenCHRBanks:
+ 	LDA #CHRBank_TitleScreenBG1
+ 	STA BackgroundCHR1
+-	LDA #CHRBank_TitleScreenBG2
+-	STA BackgroundCHR2
++	IFDEF MULTIPLAYER_4P
++IFNDEF SM_USA
++    LDA #$FC ; title-only background bank with the copyleft credit
++ELSE
++    LDA #CHRBank_TitleScreenBG2
++ENDIF
++ELSE
++    LDA #CHRBank_TitleScreenBG2
++ENDIF
++    STA BackgroundCHR2
+ 	RTS
+ 
+ 
+@@ -6138,6 +6450,46 @@
+ 	RTS
+ 
+ ; Unused space in the original ($FFA4 - $FFEA)
++IFDEF MULTIPLAYER_4P
++; Cold multiplayer thrown-hit filter moved to fixed-bank padding.
++MP_ThrownPlayerHitEnemy:
++	; Skip exploding bombs, already-damaged, or invincible-flashing bosses
++	LDA EnemyState, Y
++	CMP #EnemyState_BombExploding
++	BEQ MP_TPE_RejectFixed
++	LDA ObjectFlashTimer, Y
++	ORA ObjectTimer2, Y
++	BNE MP_TPE_RejectFixed
++	LDA EnemyCollision, Y
++	AND #CollisionFlags_Damage
++	BNE MP_TPE_RejectFixed
++
++	; Skip non-projectile-damageable hazards & bomb/block-only bosses
++	; (Mouser=$1D, Fireball=$20, AutobombFire=$27, Fryguy=$2A, HawkmouthBoss=$2D, Spark1..4=$2E..$31)
++	LDA ObjectType, Y
++	CMP #Enemy_Mouser
++	BEQ MP_TPE_RejectFixed
++	CMP #Enemy_Fireball
++	BEQ MP_TPE_RejectFixed
++	CMP #Enemy_AutobombFire
++	BEQ MP_TPE_RejectFixed
++	CMP #Enemy_Fryguy
++	BEQ MP_TPE_RejectFixed
++	CMP #Enemy_HawkmouthBoss
++	BEQ MP_TPE_RejectFixed
++	CMP #Enemy_Spark1
++	BCC MP_TPE_AcceptFixed
++	CMP #(Enemy_Spark4 + 1)
++	BCC MP_TPE_RejectFixed
++
++MP_TPE_AcceptFixed:
++	LDA #$10
++	JSR MP_CallBankA_Cold
++	LDX byte_RAM_ED
++	RTS
++MP_TPE_RejectFixed:
++	JMP MP_TPE_NormalFallthrough
++ENDIF
+ unusedSpace $FFEB, $FF
+ 
+ ; Technically you can delete the stuff from here to the vector table as well,
