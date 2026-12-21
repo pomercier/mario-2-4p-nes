@@ -42,17 +42,22 @@ Run `python3 tools/profiling/source_reference.py` to verify the canonical Rev 1 
 
 ## Applying the release patch
 
-Use the [browser patcher](https://pomercier.github.io/mario-2-4p-nes/) or the [xdelta patch](docs/Mario2_4P.xdelta).
+Use the [browser patcher](https://pomercier.github.io/mario-2-4p-nes/), the standalone Python patcher ([`code.py`](code.py)), the [xdelta3 patch](docs/Mario2_4P.xdelta), or the [IPS patch](docs/Mario2_4P.ips).
 The browser patcher runs entirely on the user's device and verifies the input, patch and output against the [release manifest](docs/release-manifest.json).
 To preview it locally, run `python3 -m http.server 8000 --directory docs` and open `http://localhost:8000/`.
 
 ```bash
+python3 code.py "Super Mario Bros. 2 (USA) (Rev 1).nes" Mario2_4P.nes
 xdelta3 -d -s "Super Mario Bros. 2 (USA) (Rev 1).nes" docs/Mario2_4P.xdelta Mario2_4P.nes
-python3 tools/create_ips.py --manifest docs/release-manifest.json "Super Mario Bros. 2 (USA) (Rev 1).nes" Mario2_4P.nes Mario2_4P.ips
 ```
 
-IPS records contain literal data, including copied original tiles. The generator creates and verifies the IPS locally from the user's files.
-When preparing a new release, regenerate the uncompressed xdelta patch with `xdelta3 -S none -A -e -s original.nes modified.nes docs/Mario2_4P.xdelta`, update the manifest with the new sizes and hashes, then run `python3 tools/sync_python_patch.py`.
+To regenerate the IPS patch locally from verified files, run:
+
+```bash
+python3 tools/create_ips.py --manifest docs/release-manifest.json "Super Mario Bros. 2 (USA) (Rev 1).nes" Mario2_4P.nes docs/Mario2_4P.ips
+```
+
+When preparing a new release, regenerate the uncompressed xdelta patch with `xdelta3 -S none -A -e -s original.nes modified.nes docs/Mario2_4P.xdelta`, regenerate `docs/Mario2_4P.ips` with `tools/create_ips.py`, update `docs/release-manifest.json` with the new sizes and hashes, then run `python3 tools/sync_python_patch.py`.
 
 ## Automated Validation (FCEUX Exclusive)
 

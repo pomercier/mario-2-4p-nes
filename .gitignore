@@ -7,6 +7,7 @@
 *.fcs
 *.mst
 *.ips
+!docs/Mario2_4P.ips
 *.bps
 *.xdelta
 !docs/Mario2_4P.xdelta

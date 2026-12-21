@@ -10,6 +10,11 @@
     "size": 25427,
     "sha256": "6e3ddf45a55bd534c47b75623106796659c4fdc951b5c9e16193d81e37218a11"
   },
+  "ips": {
+    "name": "Mario2_4P.ips",
+    "size": 182150,
+    "sha256": "3e6df05c9a8e7392f346b7e247ddf4adc56f008984eb25db64bfa4d95d25663c"
+  },
   "output": {
     "name": "Mario2_4P.nes",
     "size": 393232,
