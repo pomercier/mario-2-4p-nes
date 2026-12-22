@@ -270,17 +270,6 @@ def main(argv: list[str] | None = None) -> int:
 
     input_path = Path(args.input_rom).resolve()
     output_path = Path(args.output_rom).resolve()
-    # Pin this development checkout's input without imposing a personal path
-    # on portable builds in other checkouts.
-    if ROOT_DIR == Path("/home/pomercier/Disque_dur/mario2_4p"):
-        from tools.profiling.source_reference import require_source_rom
-
-        try:
-            canonical = require_source_rom().resolve()
-        except (OSError, ValueError) as exc:
-            parser.error(str(exc))
-        if input_path != canonical:
-            parser.error(f"Local builds must use the canonical source ROM: {canonical}")
     destinations = [output_path]
     if args.xdelta:
         destinations.append(Path(args.xdelta).resolve())

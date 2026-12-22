@@ -17,4 +17,8 @@ a{color:#ffbd80}
 #status[data-state=success]{color:#a8ebaa}
 code{display:block;overflow-wrap:anywhere;padding:.8rem;background:#191b2a}
 .note{color:#d5c4c4}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}
+.gallery figure{margin:0;text-align:center}
+.gallery img{width:100%;height:auto;display:block;border-radius:6px;border:1px solid #585466;image-rendering:pixelated}
+.gallery figcaption{font-size:.9rem;color:#d5c4c4;margin-top:.4rem}
 :focus-visible{outline:3px solid #8bddfa;outline-offset:4px}

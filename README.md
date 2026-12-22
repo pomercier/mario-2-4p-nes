@@ -8,6 +8,16 @@ Simultaneous 1–4 player cooperative modification of **Super Mario Bros. 2 (NES
 - **Advanced Asymmetric Predictive Cooperative Camera (M6)**: Elastic horizontal bounds with directional outbound lock, full inward freedom, continuous held-direction auto-unblock and hysteresis; vertically tolerant offscreen simulation (hidden OAM, full world physics/float/tile collisions, fixed-point trajectory prediction, zero vertical oscillation, strict offscreen vs real pit distinction, and rare verified Level 4 invisible emergency reinsertion).
 - **Full 20-Level Campaign & 100% Vanilla 1P Solo Parity**: All 20 levels (`1-1`..`7-2`), all 7 bosses (OAM isolated), Subspace, Jars, Vines, Rockets, Bonus Chance, Continue, and Ending credits, while preserving bit-identical 1P solo physics.
 
+## Screenshots
+
+| Title Screen | 4-Player Character Select |
+| :---: | :---: |
+| ![Title screen](docs/screenshots/title-screen.png) | ![4-player character select](docs/screenshots/character-select-4p.png) |
+
+| World 1-1 · Cooperative Lift & Carry | World 2-1 · 4-Player Desert Co-op | World 7-2 · 4-Player Wart Boss |
+| :---: | :---: | :---: |
+| ![World 1-1 cooperative lift and carry](docs/screenshots/world-1-1-coop-carry.png) | ![World 2-1 desert four-player co-op](docs/screenshots/world-2-1-desert-4p.png) | ![World 7-2 Wart boss fight with four players](docs/screenshots/world-7-2-wart-boss.png) |
+
 ## Create the 4-player ROM
 
 The release requires `Super Mario Bros. 2 (USA) (Rev 1).nes` (PRG1, NES 2.0 header, 262,160 bytes).
@@ -36,9 +46,7 @@ Optional flags:
 - `--xdelta smb2_4p.xdelta` — emit an `xdelta3` patch for command-line use
 - `--symbols` — emit assembler listings and FCEUX `.nl` debug symbols in `build/symbols/`
 
-No Nintendo ROMs or CHR binaries are stored in this repository. Original graphics resources are extracted deterministically from the user-supplied ROM at build time.
-
-Run `python3 tools/profiling/source_reference.py` to verify the canonical Rev 1 file in the checkout root. The builder rejects output paths that would overwrite the source.
+No Nintendo ROMs or CHR binaries are stored in this repository. Original graphics resources are extracted deterministically from the user-supplied ROM at build time. The builder rejects output paths that would overwrite the source.
 
 ## Applying the release patch
 
@@ -58,26 +66,6 @@ python3 tools/create_ips.py --manifest docs/release-manifest.json "Super Mario B
 ```
 
 When preparing a new release, regenerate the uncompressed xdelta patch with `xdelta3 -S none -A -e -s original.nes modified.nes docs/Mario2_4P.xdelta`, regenerate `docs/Mario2_4P.ips` with `tools/create_ips.py`, update `docs/release-manifest.json` with the new sizes and hashes, then run `python3 tools/sync_python_patch.py`.
-
-## Automated Validation (FCEUX Exclusive)
-
-All automated testing uses **FCEUX** exclusively via `tools/profiling/emulator_runner.py`. Place the verified original ROM under its canonical filename in the checkout root. Build `roms/smb2_4p.nes` with `build.py --symbols` and run `python3 tests/performance/baseline_vanilla.py` to generate the local solo baseline before running the suite:
-
-```bash
-python3 tests/hardware/test_fourscore.py
-python3 tests/integration/test_char_select.py
-python3 tests/integration/test_4p_gameplay.py
-python3 tests/integration/test_4p_objects_enemies.py
-python3 tests/integration/test_4p_player_carry.py
-python3 tests/integration/test_4p_camera.py
-python3 tests/integration/test_m6_m7_transitions_hud.py
-python3 tests/integration/test_20_levels_bosses.py
-python3 tests/performance/stress_4p.py
-python3 tests/regression/test_solo_parity.py
-python3 tests/integration/test_prg0_pal_matrix.py
-```
-
-For GUI-less Linux environments, prefix tests with `M2_FCEUX_HEADLESS=1` to use FCEUX's Qt offscreen backend with isolated settings. The current development candidate has outstanding NTSC performance stress failures; see [development status](docs/development-status.md). Real NES hardware validation is not yet complete.
 
 ## Documentation
 - [Architecture](docs/architecture.md)
