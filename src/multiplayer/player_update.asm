@@ -596,7 +596,7 @@ MP_Upd_NoRecapCD:
 MP_Upd_CheckCarriedFast:
 	; M5B Fast-Path: if player X is currently carried by a teammate, skip full
 	; HandlePlayerState & CheckPlayerTileCollision (saves ~1,500 cycles/carried player!).
-	; Position tracking, feet-kick resistance, and 6x rapid-A escape run in Phase 2!
+	; Position tracking, feet-kick resistance, and double-jump escape run in Phase 2!
 	LDA MP_PlayerCarriedBy, X
 	BMI MP_Upd_FreePlayer
 	INC MP_LivingCount

@@ -4,7 +4,7 @@ Simultaneous 1–4 player cooperative modification of **Super Mario Bros. 2 (NES
 
 ## Key Features
 - **True 1–4 Player Simultaneous Co-op**: Independent DPCM-safe Four Score controller support, integrated 1–4P Character Select screen, distinct authentic Mario/Luigi/Peach/Toad physics and animations, rotating OAM priority, dynamic area palettes, and vertical left-margin 4P Health HUD.
-- **Cooperative Player Lift, Carry, Resist & Throw (M5B)**: Any player can lift, carry, and throw any other player using native SMB2 lift/carry/throw mechanics (including Toad's fast lift, Luigi's jump carry, Peach's float carry, 2 simultaneous carried pairs, animated feet-kick resistance with zero control leakage, 6× rapid rising-edge `A` sliding-window escape with 30-frame recapture cooldown, and deterministic thrown-player-vs-enemy impact).
+- **Cooperative Player Lift, Carry, Resist & Throw (M5B)**: Any player can lift, carry, and throw any other player using native SMB2 lift/carry/throw mechanics (including Toad's fast lift, Luigi's jump carry, Peach's float carry, 2 simultaneous carried pairs, animated feet-kick resistance with zero control leakage, double-jump (`2×` rising-edge `A`) sliding-window escape with 30-frame recapture cooldown, and deterministic thrown-player-vs-enemy impact).
 - **Advanced Asymmetric Predictive Cooperative Camera (M6)**: Elastic horizontal bounds with directional outbound lock, full inward freedom, continuous held-direction auto-unblock and hysteresis; vertically tolerant offscreen simulation (hidden OAM, full world physics/float/tile collisions, fixed-point trajectory prediction, zero vertical oscillation, strict offscreen vs real pit distinction, and rare verified Level 4 invisible emergency reinsertion).
 - **Full 20-Level Campaign & 100% Vanilla 1P Solo Parity**: All 20 levels (`1-1`..`7-2`), all 7 bosses (OAM isolated), Subspace, Jars, Vines, Rockets, Bonus Chance, Continue, and Ending credits, while preserving bit-identical 1P solo physics.
 
@@ -20,7 +20,7 @@ Simultaneous 1–4 player cooperative modification of **Super Mario Bros. 2 (NES
 
 ## Create the 4-player ROM
 
-The release requires `Super Mario Bros. 2 (USA) (Rev 1).nes` (PRG1, NES 2.0 header, 262,160 bytes).
+The release requires `Super Mario Bros. 2 (USA) (Rev 1).nes` (NES 2.0 header, 262,160 bytes).
 The original file's SHA-256 is `7aaaf89257b1653b70104c6ac1539eafa87b714d38a2f118eb419bf6f67f1559`.
 The modified title screen displays “🄯 2026 POMERCIER” beneath the Nintendo copyright.
 
@@ -41,8 +41,6 @@ python3 build.py "Super Mario Bros. 2 (USA) (Rev 1).nes" "Mario2_4P.nes"
 ```
 
 Optional flags:
-- `--vanilla` — rebuild unmodified PRG0/PRG1 baseline (exact official SHA-256 verification)
-- `--target {auto,prg0,prg1}` — explicitly target PRG0 or PRG1
 - `--xdelta smb2_4p.xdelta` — emit an `xdelta3` patch for command-line use
 - `--symbols` — emit assembler listings and FCEUX `.nl` debug symbols in `build/symbols/`
 

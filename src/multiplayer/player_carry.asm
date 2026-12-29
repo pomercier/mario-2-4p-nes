@@ -1,5 +1,5 @@
 ; ============================================================================
-; mario-2-4p-nes — M5B: Player Lift, Carry, Resist, Rapid-A Escape & Throw
+; mario-2-4p-nes — M5B: Player Lift, Carry, Resist, Double-Jump Escape & Throw
 ; (PRG Bank 0-1, resident alongside HandlePlayerState & MP_UpdateAllPlayers)
 ; ============================================================================
 ; Native integration with SMB2's lift/carry/throw & M5 ownership system:
@@ -12,8 +12,8 @@
 ;   - Supports 2 simultaneous carried pairs (e.g. P1->P2 and P3->P4) and
 ;     mixed combos (player + enemy + vegetable).
 ;   - Carried player retains independent controller input for animated feet-kick
-;     resistance (zero movement, zero control leakage) and 6 rising-edge A
-;     presses within a sliding 1-second window (60f NTSC / 50f PAL) to escape
+;     resistance (zero movement, zero control leakage) and double-jump (2 rising-edge A
+;     presses within a sliding 0.5-second window: 30f NTSC / 25f PAL) to escape
 ;     with a hop and 30-frame recapture cooldown (0 damage to either player).
 ; ============================================================================
 
@@ -342,7 +342,7 @@ MP_Anchor_StorePos:
 ; MP_UpdateAllCarriedPlayers (Phase 2 of MP_UpdateAllPlayers)
 ; Runs AFTER all free players (including carriers!) have moved this frame.
 ; Anchors every carried player, processes THEIR OWN controller for feet-kick
-; visual resistance and sliding-window 6x rapid-A escape, with ZERO leakage
+; visual resistance and sliding-window double-jump (2x A) escape, with ZERO leakage
 ; to carrier and ZERO independent movement!
 ; ----------------------------------------------------------------------------
 MP_UpdateAllCarriedPlayers:
@@ -465,7 +465,7 @@ MP_UCP_IdlePose:
 MP_UCP_StoreAnim:
 	STA MP_PlayerAnimFrame, X
 
-	; 3. Sliding-window decay for rapid-A mash escape
+	; 3. Sliding-window decay for double-jump (2x A) escape
 	LDA MP_PlayerResistWin, X
 	BEQ MP_UCP_CheckAPress
 	DEC MP_PlayerResistWin, X
@@ -485,7 +485,7 @@ MP_UCP_HandleAPress:
 	LDA #$0A
 	STA MP_PlayerResistAnim, X
 
-	; Exact 6-entry sliding window in MP_EscapeHist[X*6 .. X*6+5]
+	; Sliding window in MP_EscapeHist[X*6 .. X*6+5]
 	; Prune any timestamp with (MP_FrameTick - ts) >= MP_EscapeWindowFrames
 	LDY MP_EscapeHistBase, X
 	STY MP_CarryScratch0 ; write cursor
@@ -527,7 +527,7 @@ MP_UCP_AppendNow:
 	LDA MP_EscapeWindowFrames
 	STA MP_PlayerResistWin, X
 
-	; Did carried player reach 6 rapid rising-edge A presses inside the sliding window?
+	; Did carried player double-jump (2 rising-edge A presses inside the sliding window)?
 	LDA MP_PlayerResistCount, X
 	CMP #MP_EscapePressTarget
 	BCC MP_UCP_Next

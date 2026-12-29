@@ -2,7 +2,7 @@
 
 ## 1. Hardware Platform
 - **Target**: Unmodified physical NTSC Nintendo Entertainment System (NES-001 / NES-101) with standard **NES-TSROM** MMC3 (Mapper 4) cartridge architecture.
-- **ROM Layout**: 128 KB PRG-ROM (unchanged from original SMB2), 256 KB CHR-ROM (standard MMC3 8-bit CHR banking, identical capacity to *Super Mario Bros. 3*), 8 KB WRAM (`$6000-$7FFF`, already present on SMB2's TSROM PCB).
+- **ROM Layout**: 128 KB PRG-ROM (unchanged from original SMB2), 256 KB CHR-ROM (standard MMC3 8-bit CHR banking), 8 KB WRAM (`$6000-$7FFF`, already present on SMB2's TSROM PCB).
 - **Controllers**: Native hardware `$4016/$4017` strobe/shift reading.
   - 1P / 2P: Standard 2-controller mode (Four Score optional).
   - 3P / 4P: Real NES Four Score 24-bit read with signature verification (`$10` on port 1, `$20` on port 2) and DPCM-safe double-read consensus.
@@ -23,7 +23,7 @@ Each frame runs:
 3. **M5B Cooperative Player Lift, Carry, Resist & Throw (`Bank 0-1`, `player_carry.asm`)**:
    - Native integration with SMB2 lift/carry/throw (`HandlePlayerState_Lifting`, authentic per-character `PickupSpeedAnimation` where Toad lifts fastest, native throw animation/SFX, `MP_PadPress` consumption preventing same-frame throw+lift).
    - Reciprocal direct references (`MP_PlayerCarryKind` / `MP_PlayerCarriedSlot` <-> `MP_PlayerCarriedBy`), forbidding self-carry, multi-carrier, recursive stacks, and cycles; supports 2 simultaneous carried pairs (`P1->P2` & `P3->P4`) and mixed combos.
-   - Carried players skip full `HandlePlayerState` + tile collision (saving ~1,500 cycles/carried player) while retaining independent controller input for animated OAM feet-kick resistance (zero movement, zero control leakage) and an exact 6-entry sliding-window rapid-`A` escape (`6` rising edges in `60`f NTSC / `50`f PAL, 0 damage, hop impulse, 30f recapture cooldown).
+   - Carried players skip full `HandlePlayerState` + tile collision (saving ~1,500 cycles/carried player) while retaining independent controller input for animated OAM feet-kick resistance (zero movement, zero control leakage) and a sliding-window double-jump escape (`2` rising edges of `A` in `30`f NTSC / `25`f PAL, 0 damage, hop impulse, 30f recapture cooldown).
    - Thrown players remain true players with deterministic single-impact projectile damage against enemies/bosses (zero destruction, zero double-hits, zero friendly fire).
 4. **M6 Advanced Asymmetric Predictive Cooperative Camera (`Bank 0-1`, `camera.asm`)**:
    - **Horizontal**: Elastic world-space bounds over independent living non-carried players, directional outbound scroll lock with 100% inward & action freedom, continuous auto-unblock even while holding direction, 12px span + direction-reversal hysteresis, and strict respect for original level limits.

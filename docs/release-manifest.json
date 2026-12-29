@@ -7,17 +7,17 @@
   },
   "patch": {
     "name": "Mario2_4P.xdelta",
-    "size": 25427,
-    "sha256": "6e3ddf45a55bd534c47b75623106796659c4fdc951b5c9e16193d81e37218a11"
+    "size": 25429,
+    "sha256": "7fec7ade694cd9189871efb8eae2667443abea6674446783a9d4b126cbd9d1e2"
   },
   "ips": {
     "name": "Mario2_4P.ips",
     "size": 182150,
-    "sha256": "3e6df05c9a8e7392f346b7e247ddf4adc56f008984eb25db64bfa4d95d25663c"
+    "sha256": "d8befb6cee11c45439a7fe9bc71b032a59447c5d54d323367ef27f89211d7a2c"
   },
   "output": {
     "name": "Mario2_4P.nes",
     "size": 393232,
-    "sha256": "d98399a6f2ca9ef8a5ea834d70f16634b5b1b9712a30fa246673ce05efb17ecb"
+    "sha256": "09a535dc3bf3087aeb64b82dc9e4c705b9adc4a0233110c6daf41f62581f89fd"
   }
 }

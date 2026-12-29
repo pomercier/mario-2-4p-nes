@@ -144,15 +144,15 @@ MP_2PCharB              = $7EAD ; 1B: character_id mapped to high half ($20..$3E
 MP_BootInitDone         = $7EAE ; 1B: $5A magic once WRAM multiplayer tables initialized
 MP_CarryOverOwner       = $7EAF ; 1B: $FF=none, 0..3=slot carrying ObjectCarriedOver across area transition
 
-; --- M5B: Player Lift, Carry, Resist Animation, Rapid-A Escape & Throw ($7EB0-$7EF3) ---
+; --- M5B: Player Lift, Carry, Resist Animation, Double-Jump Escape & Throw ($7EB0-$7EF4) ---
 ; Centralized timing & mechanic constants (no magic numbers scattered in routines!)
 MP_CarryKind_None       = $00
 MP_CarryKind_Object     = $01 ; carrying world object / enemy (0..8)
 MP_CarryKind_Player     = $02 ; carrying another player_slot (0..3)
 
-MP_EscapePressTarget    = $06 ; 6 rising-edge A presses required to break carry
-MP_EscapeWindow_NTSC    = $3C ; 60 frames (~1.0s at 60 Hz NTSC)
-MP_EscapeWindow_PAL     = $32 ; 50 frames (~1.0s at 50 Hz PAL)
+MP_EscapePressTarget    = $02 ; 2 rising-edge A presses (double-jump) required to break carry
+MP_EscapeWindow_NTSC    = $1E ; 30 frames (~0.5s at 60 Hz NTSC)
+MP_EscapeWindow_PAL     = $19 ; 25 frames (~0.5s at 50 Hz PAL)
 MP_RecaptureCooldown    = $1E ; 30 frames (~0.5s) anti-instant-regrab cooldown
 MP_ThrownProjFrames     = $2D ; 45 frames max thrown-player projectile window
 
